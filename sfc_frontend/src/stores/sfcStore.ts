@@ -1,0 +1,156 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { DEMO_STUDENT_PROFILE, sfcApi } from '@/services/api'
+import type { LoginPayload, MissionPillar, MottoPillar, StudentProfile } from '@/types/sfc'
+
+export const useSfcStore = defineStore('sfc', () => {
+  const isMobileMenuOpen = ref(false)
+  const toastMessage = ref<string | null>(null)
+
+  // Authentication & Student Portal State (frontend placeholder)
+  const isAuthenticated = ref(false)
+  const isLoadingAuth = ref(false)
+  const studentProfile = ref<StudentProfile>({ ...DEMO_STUDENT_PROFILE })
+
+  // Central Identity: Three-Fold Motto
+  const mottoPillars = ref<MottoPillar[]>([
+    {
+      id: 'church',
+      number: '01',
+      title: 'Church Centered Life',
+      headingDisplay: 'CHURCH CENTERED LIFE',
+      subtitle: 'United in Fellowship & Service',
+      description:
+        'Growing together in authentic Christian fellowship, honoring the local church, and serving side by side as one body in Christ.',
+      reflection:
+        'God calls believers into a living spiritual family—encouraging one another, sharing life’s burdens, and worshipping together across generations.',
+      scriptureQuote:
+        'Let us consider how we may spur one another on toward love and good deeds, not giving up meeting together.',
+      scriptureReference: 'Hebrews 10:24–25',
+      image: '/images/motto-church.jpg',
+      imageAlt: 'Christian students welcoming a friend with warmth in a sunlit church lobby',
+      darkTheme: false,
+    },
+    {
+      id: 'bible',
+      number: '02',
+      title: 'Bible Centered Life',
+      headingDisplay: 'BIBLE CENTERED LIFE',
+      subtitle: 'Grounded in the Word of God',
+      description:
+        'Building our convictions, character, and daily decisions upon the unchanging truth of Holy Scripture.',
+      reflection:
+        'Through faithful reading, honest study, and shared reflection, God’s Word illuminates our path and anchors our faith amid every season of student life.',
+      scriptureQuote: 'Your word is a lamp for my feet, a light on my path.',
+      scriptureReference: 'Psalm 119:105',
+      image: '/images/motto-bible.jpg',
+      imageAlt: 'Students gathered around a sunlit wooden table studying an open Bible together',
+      darkTheme: true,
+    },
+    {
+      id: 'christ',
+      number: '03',
+      title: 'Christ Centered Life',
+      headingDisplay: 'CHRIST CENTERED LIFE',
+      subtitle: 'All Things Held Together in Jesus',
+      description:
+        'Placing Jesus Christ at the center of our identity, purpose, relationships, and everyday obedience.',
+      reflection:
+        'Christianity is not merely a weekly gathering—it is a life surrendered to Christ, reflecting His grace, humility, and truth wherever God places us.',
+      scriptureQuote:
+        'He is before all things, and in him all things hold together... so that in everything he might have the supremacy.',
+      scriptureReference: 'Colossians 1:17–18',
+      image: '/images/motto-christ.jpg',
+      imageAlt: 'Young believers bowed together in quiet prayer under golden light',
+      darkTheme: false,
+    },
+  ])
+
+  const visionStatement =
+    "To see students growing in Christ, established in God's Word, united with the Church, and living out their faith in every aspect of life."
+
+  const missionPillars = ref<MissionPillar[]>([
+    {
+      number: '01',
+      title: 'Relationship with Jesus Christ',
+      description: 'Encouraging students to grow in their relationship with Jesus Christ.',
+      iconName: 'heart',
+    },
+    {
+      number: '02',
+      title: 'Bible-Centered Foundation',
+      description: 'Establishing a Bible-centered foundation for everyday living.',
+      iconName: 'book',
+    },
+    {
+      number: '03',
+      title: 'Fellowship & Church Life',
+      description: 'Strengthening fellowship and participation in the Church.',
+      iconName: 'church',
+    },
+    {
+      number: '04',
+      title: 'Equipping for Service',
+      description: 'Equipping students to serve God and others.',
+      iconName: 'hands',
+    },
+  ])
+
+  const churchLocation = {
+    churchName: 'Tuguegarao Presbyterian Church',
+    streetAddress: '1 Puritan Street, San Gabriel',
+    cityProvince: 'Tuguegarao City, Cagayan, Philippines',
+    fullAddress:
+      'Tuguegarao Presbyterian Church, 1 Puritan Street, San Gabriel, Tuguegarao City, Cagayan, Philippines',
+    googleMapsEmbedUrl:
+      'https://maps.google.com/maps?q=Tuguegarao+Presbyterian+Church,+1+Puritan+Street,+San+Gabriel,+Tuguegarao+City,+Cagayan,+Philippines&t=&z=16&ie=UTF8&iwloc=&output=embed',
+    googleMapsDirectionsUrl:
+      'https://www.google.com/maps/dir/?api=1&destination=Tuguegarao+Presbyterian+Church,+1+Puritan+Street,+San+Gabriel,+Tuguegarao+City,+Cagayan,+Philippines',
+  }
+
+  function showToast(message: string) {
+    toastMessage.value = message
+    window.setTimeout(() => {
+      if (toastMessage.value === message) {
+        toastMessage.value = null
+      }
+    }, 4500)
+  }
+
+  async function loginStudent(payload: LoginPayload) {
+    isLoadingAuth.value = true
+    try {
+      const result = await sfcApi.loginStudent(payload)
+      studentProfile.value = result.profile
+      isAuthenticated.value = true
+      if (payload.rememberMe) {
+        localStorage.setItem('sfc_remembered_id', payload.identifier.trim())
+      } else {
+        localStorage.removeItem('sfc_remembered_id')
+      }
+      showToast(`Signed in as ${result.profile.fullName}`)
+    } finally {
+      isLoadingAuth.value = false
+    }
+  }
+
+  function logoutStudent() {
+    isAuthenticated.value = false
+    showToast('Signed out of the Student Portal preview.')
+  }
+
+  return {
+    isMobileMenuOpen,
+    toastMessage,
+    isAuthenticated,
+    isLoadingAuth,
+    studentProfile,
+    mottoPillars,
+    visionStatement,
+    missionPillars,
+    churchLocation,
+    showToast,
+    loginStudent,
+    logoutStudent,
+  }
+})
