@@ -17,14 +17,10 @@ yarn-error.log*
 pnpm-debug.log*
 *.log
 
-# Python / Django (future backend)
-__pycache__/
-*.py[cod]
-*.sqlite3
-.venv/
-venv/
-staticfiles/
-media/
+# Supabase local dev & local-dev server state
+sfc_backend/.local-dev-db.json
+sfc_backend/supabase/.temp/
+sfc_backend/supabase/.branches/
 
 # OS & Editor files
 .DS_Store

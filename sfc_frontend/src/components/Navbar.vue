@@ -17,7 +17,7 @@ const navLinks = [
   { label: 'Motto', hash: '#motto', id: 'motto' },
   { label: 'Vision', hash: '#vision', id: 'vision' },
   { label: 'Mission', hash: '#mission', id: 'mission' },
-  { label: 'Mother Church', hash: '#location', id: 'location' },
+  { label: 'Location', hash: '#location', id: 'location' },
 ]
 
 const isHomePage = computed(() => route.name === 'home')

@@ -18,6 +18,16 @@
   --color-gold-400: #d4b25f;
   --color-gold-500: #c8a24e;
   --color-gold-600: #9f7c30;
+
+  --color-surface: #ffffff;
+  --color-text: #0b162c;
+  --color-text-body: #3a465e;
+  --color-text-muted: #647087;
+
+  --color-success: #287a55;
+  --color-warning: #a66a18;
+  --color-danger: #b54747;
+  --color-info: #356a9a;
 }
 
 @layer base {

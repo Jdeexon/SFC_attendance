@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, LogIn, LogOut } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
+import axios from 'axios'
+import { ArrowLeft, Eye, EyeOff, LogIn } from 'lucide-vue-next'
 import SfcEmblem from '@/components/SfcEmblem.vue'
-import QrCodeGraphic from '@/components/QrCodeGraphic.vue'
 import { useSfcStore } from '@/stores/sfcStore'
 
 const store = useSfcStore()
+const router = useRouter()
 
 const showPassword = ref(false)
 const formError = ref<string | null>(null)
@@ -29,7 +31,7 @@ async function handleSignIn() {
   forgotNotice.value = false
 
   if (!form.identifier.trim()) {
-    formError.value = 'Please enter your Email or Student ID.'
+    formError.value = 'Please enter your Student ID.'
     return
   }
   if (!form.password.trim()) {
@@ -37,11 +39,29 @@ async function handleSignIn() {
     return
   }
 
-  await store.loginStudent({
-    identifier: form.identifier,
-    password: form.password,
-    rememberMe: form.rememberMe,
-  })
+  try {
+    await store.loginStudent({
+      identifier: form.identifier,
+      password: form.password,
+      rememberMe: form.rememberMe,
+    })
+    await router.push({ name: 'student-dashboard' })
+  } catch (err) {
+    if (axios.isAxiosError(err)) {
+      const apiError = err.response?.data?.error
+      formError.value =
+        typeof apiError === 'string'
+          ? apiError
+          : 'Could not reach the local backend. Start `sfc_backend` or use Demo Preview below.'
+    } else {
+      formError.value = 'Unable to sign in right now. Please try again.'
+    }
+  }
+}
+
+function handleDemoPreview() {
+  store.enterDemoPreview()
+  router.push({ name: 'student-dashboard' })
 }
 
 function handleForgotPassword() {
@@ -124,20 +144,20 @@ function handleForgotPassword() {
           </p>
 
           <form class="mt-8 space-y-5" @submit.prevent="handleSignIn" novalidate>
-            <!-- Email or Student ID -->
+            <!-- Student ID -->
             <div>
               <label
                 for="login-identifier"
                 class="block text-xs font-bold uppercase tracking-[0.16em] text-[#0B162C]"
               >
-                Email or Student ID
+                Student ID
               </label>
               <input
                 id="login-identifier"
                 v-model="form.identifier"
                 type="text"
                 autocomplete="username"
-                placeholder="e.g. SFC-2026-0418 or name@email.com"
+                placeholder="e.g. TPC-00001 or ALIB-00001"
                 class="mt-2 w-full border border-[#E7DECB] bg-white px-4 py-3.5 text-sm text-[#0B162C] placeholder:text-[#647087]/60 focus:border-[#C8A24E] focus:outline-none"
               />
             </div>
@@ -200,8 +220,8 @@ function handleForgotPassword() {
               v-if="forgotNotice"
               class="border-l-2 border-[#C8A24E] bg-[#FAF7F0] px-3.5 py-2.5 text-xs leading-relaxed text-[#3A465E]"
             >
-              Password reset requests are handled through your SFC coordinator or the upcoming
-              Django student portal integration.
+              Password reset requests are handled through your SFC administrator or the upcoming
+              Supabase authentication integration.
             </p>
 
             <!-- Sign In Submit Button -->
@@ -213,76 +233,17 @@ function handleForgotPassword() {
               <LogIn class="h-4 w-4 text-[#E4C982]" />
               <span>{{ store.isLoadingAuth ? 'Signing In...' : 'Sign In' }}</span>
             </button>
+
+            <div class="border-t border-[#E7DECB] pt-4 text-center">
+              <button
+                type="button"
+                @click="handleDemoPreview"
+                class="cursor-pointer text-xs font-semibold text-[#3A465E] underline decoration-[#C8A24E] underline-offset-4 transition-colors hover:text-[#0B162C]"
+              >
+                Preview Student Dashboard (Demo Data)
+              </button>
+            </div>
           </form>
-        </div>
-
-        <!-- Authenticated Placeholder Preview -->
-        <div v-else class="animate-fade-up border border-[#E7DECB] bg-white p-7">
-          <div class="flex items-center justify-between border-b border-[#E7DECB] pb-4">
-            <div>
-              <p class="text-[10px] font-bold uppercase tracking-[0.22em] text-[#9F7C30]">
-                Signed In (Preview)
-              </p>
-              <h2 class="mt-1 font-serif text-2xl font-semibold text-[#0B162C]">
-                {{ store.studentProfile.fullName }}
-              </h2>
-            </div>
-            <CheckCircle2 class="h-6 w-6 text-[#9F7C30]" />
-          </div>
-
-          <div class="mt-6 flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-            <div class="flex flex-col items-center">
-              <QrCodeGraphic :token="store.studentProfile.qrToken" :size="118" />
-              <span class="mt-2 font-mono text-[11px] font-semibold text-[#3A465E]">
-                {{ store.studentProfile.studentId }}
-              </span>
-            </div>
-            <div class="flex-1 text-center sm:text-left">
-              <p class="text-xs font-semibold uppercase tracking-wider text-[#647087]">
-                Fellowship Group
-              </p>
-              <p class="mt-0.5 text-sm font-medium text-[#0B162C]">
-                {{ store.studentProfile.fellowshipGroup }}
-              </p>
-
-              <div class="mt-4 grid grid-cols-2 gap-3 border-t border-[#E7DECB] pt-4">
-                <div>
-                  <p class="font-serif text-xl font-semibold text-[#0B162C]">
-                    {{ store.studentProfile.attendanceRate }}%
-                  </p>
-                  <p class="text-[10px] font-bold uppercase tracking-wider text-[#647087]">
-                    Attendance
-                  </p>
-                </div>
-                <div>
-                  <p class="font-serif text-xl font-semibold text-[#0B162C]">
-                    {{ store.studentProfile.gatheringsAttended }}
-                  </p>
-                  <p class="text-[10px] font-bold uppercase tracking-wider text-[#647087]">
-                    Gatherings
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-6 flex items-center justify-between border-t border-[#E7DECB] pt-5">
-            <button
-              type="button"
-              @click="store.logoutStudent()"
-              class="inline-flex cursor-pointer items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-[#3A465E] hover:text-[#0B162C]"
-            >
-              <LogOut class="h-3.5 w-3.5" />
-              <span>Sign Out</span>
-            </button>
-
-            <RouterLink
-              :to="{ name: 'home' }"
-              class="bg-[#0B162C] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.15em] text-[#FAF7F0] hover:bg-[#112240]"
-            >
-              Return to Home
-            </RouterLink>
-          </div>
         </div>
       </div>
 

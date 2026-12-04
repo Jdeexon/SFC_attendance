@@ -1,0 +1,11 @@
+{
+  "name": "sfc-backend-local-dev",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Localhost-only development server mimicking Supabase Auth, Churches REST, and Edge Functions for SFC before cloud Supabase connection.",
+  "scripts": {
+    "dev": "node local-dev-server.mjs",
+    "start": "node local-dev-server.mjs"
+  }
+}

@@ -10,7 +10,7 @@ const quickLinks = [
   { label: 'Motto', hash: '#motto' },
   { label: 'Vision', hash: '#vision' },
   { label: 'Mission', hash: '#mission' },
-  { label: 'Mother Church', hash: '#location' },
+  { label: 'Location', hash: '#location' },
 ]
 </script>
 

@@ -37,9 +37,8 @@ const memberTools = [
           </h2>
 
           <p class="mt-5 text-base leading-relaxed text-[#3A465E] sm:text-lg">
-            Students for Christ brings together students who are already part of local churches.
-            Tuguegarao Presbyterian Church is the mother church, welcoming students from other
-            congregations into the wider SFC fellowship.
+            Students for Christ brings together students who are already part of local churches,
+            welcoming students across participating congregations into one wider SFC fellowship.
           </p>
 
           <p class="mt-4 text-base leading-relaxed text-[#3A465E]">

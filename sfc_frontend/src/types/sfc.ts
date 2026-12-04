@@ -20,24 +20,56 @@ export interface MissionPillar {
   iconName: 'heart' | 'book' | 'church' | 'hands'
 }
 
+export type StudentDashboardTab = 'qr' | 'events' | 'history' | 'profile'
+
 export interface AttendanceEntry {
   id: string
   eventName: string
   date: string
   category: 'Fellowship' | 'Bible Study' | 'Worship Service' | 'Service'
-  status: 'Present' | 'Served'
+  status: 'Checked in' | 'Present' | 'Served'
   checkInTime: string
+  method?: 'qr' | 'manual'
 }
 
-export interface StudentProfile {
+export interface UpcomingEvent {
+  id: string
+  title: string
+  dateLabel: string
+  timeLabel: string
+  location: string
+  category: 'Fellowship' | 'Bible Study' | 'Worship Service' | 'Conference'
+  description: string
+}
+
+export interface AnnouncementItem {
+  id: string
+  title: string
+  publishedAt: string
+  summary: string
+}
+
+export interface StudentOptionalDetails {
+  phoneNumber: string
+  birthdate: string
+  schoolName: string
+  yearLevel: string
+  emergencyContactName: string
+  emergencyContactPhone: string
+  lifeVerse: string
+}
+
+export interface StudentProfile extends StudentOptionalDetails {
   studentId: string
   fullName: string
+  churchName: string
+  branchCode: string
+  approvalStatus: 'pending' | 'approved' | 'rejected'
   fellowshipGroup: string
   memberSince: string
   qrToken: string
   attendanceRate: number
   gatheringsAttended: number
-  lifeVerse: string
   recentRecords: AttendanceEntry[]
 }
 

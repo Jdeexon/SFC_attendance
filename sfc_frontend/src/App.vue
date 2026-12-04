@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { CheckCircle2 } from 'lucide-vue-next'
 import { useSfcStore } from '@/stores/sfcStore'
 
 const store = useSfcStore()
+const route = useRoute()
+const hasBottomNav = computed(() => route.name === 'student-dashboard')
 </script>
 
 <template>
@@ -25,7 +29,8 @@ const store = useSfcStore()
       <div
         v-if="store.toastMessage"
         role="status"
-        class="fixed bottom-6 right-6 z-50 flex max-w-sm items-center gap-3 border border-[#C8A24E] bg-[#0B162C] px-5 py-3.5 text-sm text-[#FAF7F0] shadow-xl"
+        class="fixed right-4 z-50 flex max-w-sm items-center gap-3 border border-[#C8A24E] bg-[#0B162C] px-5 py-3.5 text-sm text-[#FAF7F0] shadow-xl sm:right-6"
+        :class="hasBottomNav ? 'bottom-20 sm:bottom-24' : 'bottom-6'"
       >
         <CheckCircle2 class="h-4 w-4 shrink-0 text-[#E4C982]" />
         <span>{{ store.toastMessage }}</span>

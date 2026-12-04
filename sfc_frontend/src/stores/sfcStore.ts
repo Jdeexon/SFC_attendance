@@ -1,16 +1,32 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { DEMO_STUDENT_PROFILE, sfcApi } from '@/services/api'
-import type { LoginPayload, MissionPillar, MottoPillar, StudentProfile } from '@/types/sfc'
+import {
+  DEMO_ANNOUNCEMENTS,
+  DEMO_STUDENT_PROFILE,
+  DEMO_UPCOMING_EVENTS,
+  sfcApi,
+} from '@/services/api'
+import type {
+  AnnouncementItem,
+  LoginPayload,
+  MissionPillar,
+  MottoPillar,
+  StudentOptionalDetails,
+  StudentProfile,
+  UpcomingEvent,
+} from '@/types/sfc'
 
 export const useSfcStore = defineStore('sfc', () => {
   const isMobileMenuOpen = ref(false)
   const toastMessage = ref<string | null>(null)
 
-  // Authentication & Student Portal State (frontend placeholder)
+  // Authentication & Student Dashboard State
   const isAuthenticated = ref(false)
+  const isDemoSession = ref(false)
   const isLoadingAuth = ref(false)
   const studentProfile = ref<StudentProfile>({ ...DEMO_STUDENT_PROFILE })
+  const upcomingEvents = ref<UpcomingEvent[]>([...DEMO_UPCOMING_EVENTS])
+  const announcements = ref<AnnouncementItem[]>([...DEMO_ANNOUNCEMENTS])
 
   // Central Identity: Three-Fold Motto
   const mottoPillars = ref<MottoPillar[]>([
@@ -123,8 +139,9 @@ export const useSfcStore = defineStore('sfc', () => {
       const result = await sfcApi.loginStudent(payload)
       studentProfile.value = result.profile
       isAuthenticated.value = true
+      isDemoSession.value = false
       if (payload.rememberMe) {
-        localStorage.setItem('sfc_remembered_id', payload.identifier.trim())
+        localStorage.setItem('sfc_remembered_id', payload.identifier.trim().toUpperCase())
       } else {
         localStorage.removeItem('sfc_remembered_id')
       }
@@ -134,23 +151,49 @@ export const useSfcStore = defineStore('sfc', () => {
     }
   }
 
+  function enterDemoPreview() {
+    studentProfile.value = { ...DEMO_STUDENT_PROFILE }
+    isAuthenticated.value = true
+    isDemoSession.value = true
+    showToast('Opened Student Dashboard preview (demo data).')
+  }
+
+  function updateOptionalProfile(details: StudentOptionalDetails) {
+    studentProfile.value = {
+      ...studentProfile.value,
+      ...details,
+    }
+    showToast(
+      isDemoSession.value
+        ? 'Profile details updated in preview mode.'
+        : 'Profile details saved.',
+    )
+  }
+
   function logoutStudent() {
+    localStorage.removeItem('sfc_access_token')
     isAuthenticated.value = false
-    showToast('Signed out of the Student Portal preview.')
+    isDemoSession.value = false
+    showToast('Signed out of the Student Dashboard.')
   }
 
   return {
     isMobileMenuOpen,
     toastMessage,
     isAuthenticated,
+    isDemoSession,
     isLoadingAuth,
     studentProfile,
+    upcomingEvents,
+    announcements,
     mottoPillars,
     visionStatement,
     missionPillars,
     churchLocation,
     showToast,
     loginStudent,
+    enterDemoPreview,
+    updateOptionalProfile,
     logoutStudent,
   }
 })
