@@ -12,7 +12,7 @@ The local server does not send email. It prints an email preview containing the 
 
 - `student`: self-registers, receives an automatically issued Student ID and QR token, signs in with Student ID/password, and accesses only their own student portal data.
 - `sfc_officer`: signs in with email/password and can only load published events and record attendance by QR or Student ID.
-- `system_admin`: signs in with email/password and can only create and view SFC Officer accounts in the application.
+- `system_admin`: signs in with email/password and has three dashboard menus: Officer Accounts, Events, and Settings. Admin can create/view Officers, create/publish/cancel events, and change their own password.
 
 All three roles share `/signin`. There is no student approval/rejection screen. Legacy `approve-student`, `admin-registrations`, and `staff-accounts` Edge Function endpoints return HTTP 410.
 
@@ -23,13 +23,16 @@ All three roles share `/signin`. There is no student approval/rejection screen. 
 - `account-session`: returns role-aware session identity for Officer/Admin email login and restoration.
 - `student-portal`: returns the authenticated student's own profile, QR, published content, and attendance history.
 - `officer-accounts`: System Admin-only list/create endpoint for Officer accounts.
+- `admin-events`: System Admin-only event listing, creation (draft or published), and status changes; only published events appear to Officers.
+- `change-password`: System Admin-only password update that verifies the current password first.
 - `officer-attendance`: Officer-only published event listing and QR/manual check-in endpoint. It validates role/event/student, rejects duplicate attendance, records the checker and method, and writes an audit entry.
 - `20261205000002_officers_and_automatic_student_ids.sql`: converts prior `attendance_staff` profiles, constrains roles, removes broad System Admin RLS policies, scopes published-content reads, and adds service-role-only atomic Student ID/QR issuance.
 - `20261205000003_restore_requested_churches.sql`: reactivates San Antonio (`SANT`), San Pablo (`SPAB`), and Tuguegarao (`TPC`) while preserving any existing ID counters.
+- `20261205000004_system_admin_events.sql`: grants System Admin read/create/update event policies while retaining Officer-only published event reads and no event delete permission.
 
 The existing schema keeps `approval_status`; self-registered students are marked approved by the trusted issuance RPC, with no administrator review. Student IDs use `{BRANCH_CODE}-{SEQUENCE}` with a minimum five-digit sequence.
 
-There is no event creation/publishing UI. Officer tools require an event already present in `events` with `status = 'published'`; without one, the dashboard shows an empty state.
+Officer tools require an event created by System Admin with `status = 'published'`; without one, the dashboard shows an empty state.
 
 ## Hosted registration requirements
 

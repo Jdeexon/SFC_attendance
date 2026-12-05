@@ -71,7 +71,7 @@ Deno.serve(async (req: Request) => {
 
     let body: CreateOfficerRequest;
     try {
-      body = await req.json() as CreateStaffRequest;
+      body = await req.json() as CreateOfficerRequest;
     } catch {
       return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
     }

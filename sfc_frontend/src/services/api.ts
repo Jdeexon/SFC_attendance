@@ -10,6 +10,7 @@ import type {
   OfficerAccount,
   OfficerEvent,
   OfficerCheckInResult,
+  AdminEvent,
   UpcomingEvent,
 } from '@/types/sfc'
 
@@ -225,6 +226,31 @@ export const sfcApi = {
 
   async createOfficerAccount(payload: { fullName: string; email: string; password: string }): Promise<void> {
     await apiClient.post('/functions/v1/officer-accounts', payload)
+  },
+
+  async getAdminEvents(): Promise<AdminEvent[]> {
+    const { data } = await apiClient.get<{ events: AdminEvent[] }>('/functions/v1/admin-events')
+    return data.events
+  },
+
+  async createAdminEvent(payload: {
+    title: string
+    description: string
+    category: string
+    startsAt: string
+    endsAt: string | null
+    location: string
+    status: 'draft' | 'published'
+  }): Promise<void> {
+    await apiClient.post('/functions/v1/admin-events', payload)
+  },
+
+  async setAdminEventStatus(eventId: string, status: 'draft' | 'published' | 'cancelled'): Promise<void> {
+    await apiClient.patch('/functions/v1/admin-events', { eventId, status })
+  },
+
+  async changeSystemAdminPassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
+    await apiClient.post('/functions/v1/change-password', payload)
   },
 
   async getOfficerEvents(): Promise<OfficerEvent[]> {

@@ -45,3 +45,9 @@ verify_jwt = true
 
 [functions.officer-attendance]
 verify_jwt = true
+
+[functions.admin-events]
+verify_jwt = true
+
+[functions.change-password]
+verify_jwt = true

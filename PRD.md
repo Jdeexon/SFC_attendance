@@ -8,7 +8,7 @@ A responsive web application for **Students for Christ (SFC)** to manage student
 
 The system includes a public information website, student portal, SFC Officer attendance dashboard, and a narrowly scoped System Admin dashboard.
 
-> **Current implemented scope (2026-12-05):** Students self-register and receive their Student ID by email without System Admin approval. System Admin can only create/view SFC Officer accounts. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that grants broader Admin duties or requires registration approval is superseded by this policy.
+> **Current implemented scope (2026-12-05):** Students self-register and receive their Student ID by email without System Admin approval. The System Admin dashboard has three menus: Officer Accounts, Events, and Settings. Admins create Officers, create/publish events for Officer attendance, and change their own password. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that requires student approval is superseded by this policy.
 
 ## 2. Goals
 
@@ -16,7 +16,7 @@ The system includes a public information website, student portal, SFC Officer at
 - Give each student a permanent SFC Student ID and reusable QR code.
 - Make event check-in fast while preventing duplicate attendance.
 - Let students view their own profiles and attendance history.
-- Let authorized administrators manage branches, accounts, events, and reports.
+- Let the System Admin create Officers, publish events for attendance, and secure their own account.
 - Protect personal information and keep initial operating costs low.
 
 ## 3. Users and access roles
@@ -27,11 +27,11 @@ There are **three account roles** (`Church Administrator` is not included). Publ
 |---|---|
 | Student | Self-register with a valid email; sign in with the emailed Student ID and password; view/update permitted profile fields, own QR, and attendance history. |
 | SFC Officer (`sfc_officer`) | Sign in (email/password); use only QR Scan and Manual Attendance for published events. |
-| System Admin (`system_admin`) | Create and view SFC Officer accounts only. |
+| System Admin (`system_admin`) | Create/view SFC Officer accounts; create/publish events; change own password. |
 
 Enforce every permission in Supabase Auth and PostgreSQL Row Level Security (RLS), not just in the interface. Students must never access another student's private records. Staff must only see the minimum information needed to check attendance.
 
-**User counts:** User counts are not shown in the current System Admin dashboard, whose only capability is Officer account creation/listing. If counts are later requested, derive them from database queries and distinguish student, Officer, and System Admin accounts.
+**User counts:** User counts are not shown in the current System Admin dashboard. If counts are later requested, derive them from database queries and distinguish student, Officer, and System Admin accounts.
 
 ## 4. Main requirements
 
@@ -118,17 +118,16 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 
 ### 4.4 Events and attendance
 
-- Administrators create and manage events with name, date/time, location, and status.
-- Administrators assign staff to events.
-- Staff select an event they are authorized to check.
-- Staff scan a student's permanent QR or search by Student ID as a fallback.
-- The backend validates the QR, student status, staff authorization, and event before recording attendance.
-- Store event, student, staff checker, server timestamp, and check-in method (`qr` or `manual`).
+- System Admin creates events with title, category, description, start/end, location, and draft/published status.
+- Only published events appear in the SFC Officer event selector. There is no per-event Officer assignment in the current scope.
+- Officers scan a student's permanent QR or enter the Student ID as a fallback.
+- The backend validates the QR, student status, Officer role, and published event before recording attendance.
+- Store event, student, Officer checker, server timestamp, and check-in method (`qr` or `manual`).
 - Allow only one attendance record per student per event. Enforce this with a database unique constraint on `(event_id, student_id)`.
-- Show clear outcomes: successful check-in, already checked in, invalid/revoked QR, unauthorized event, or network/server error.
+- Show clear outcomes: successful check-in, already checked in, invalid/revoked QR, unpublished event, or network/server error.
 - Do not show attendance as confirmed until the server successfully saves it.
 - The same permanent QR must work at different events.
-- **Post-event corrections:** System Administrators may manually add, correct, or void attendance records after an event ends, with every change recorded in `audit_logs`.
+- Post-event corrections are not available in the current System Admin dashboard.
 
 ### 4.5 Student dashboard (portal)
 
@@ -145,9 +144,10 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 
 ### 4.7 System Admin dashboard (current implementation)
 
-- System Admin can create and view SFC Officer accounts only. No student approval/rejection or other management workflow is exposed in this dashboard.
+- System Admin can create and view SFC Officer accounts, create/publish events, and change their own password. No student approval/rejection or unrelated management workflow is exposed in this dashboard.
 - Officers use email/password on the shared sign-in page; their role grants only the QR Scan and Manual Attendance tools for published events.
-- Future account counts, branch/event management, reports, announcements, and post-event corrections require a separate product decision before being added to the System Admin role.
+- Settings allows the authenticated System Admin to change their own password after verifying the current password.
+- Admin event creation supports drafts and immediate publishing. Officers can only select published events. System Admin has no student approval, branch management, broad account management, announcements, reports, or attendance editing in this scope.
 
 ## 5. Technical direction
 
@@ -165,7 +165,7 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 - `students`: student record, church reference, Student ID, status.
 - `churches`: dynamic branch names, unique codes, active status, and independent counters.
 - `events`: event details and status.
-- `event_staff`: event-to-staff assignments.
+- Event-to-Officer assignments are not used; all SFC Officers can choose any published event.
 - `attendance`: event, student, checker, timestamp, and method; unique `(event_id, student_id)`.
 - `qr_credentials`: token hash, issue/revocation status, and timestamps (or equivalent secure structure).
 - `announcements`: community announcements, author, publish status, and timestamps.
@@ -206,7 +206,8 @@ Use foreign keys, indexes, constraints, and migrations. Link application profile
 - Required registration fields: Full Name, Email, Password, Church Branch (with explicit confirmation), and Privacy Notice consent; optional info added after sign-in.
 - Approval & ID allocation: no admin approval; the trusted backend allocates `{BRANCH_CODE}-{SEQUENCE}`, issues QR, and emails the ID during registration.
 - Shared sign-in identifier: Student ID + password for students; email + password for SFC Officers and System Admins.
-- System Admin can only create/view SFC Officer accounts. Officers have exactly two menus: QR Scan and Manual Attendance; both require a published event.
+- System Admin has three menus: Officer Accounts, Events, and Settings (change own password). Admin events can be created and published for Officer attendance.
+- Officers have exactly two menus: QR Scan and Manual Attendance; both require a published event.
 - Roles: Student, SFC Officer (`sfc_officer`), System Admin (`system_admin`).
 - Branch codes: Locked once any Student ID has been issued for that branch.
 - Attendance edits: the Admin dashboard does not expose attendance editing.

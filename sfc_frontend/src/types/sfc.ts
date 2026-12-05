@@ -117,3 +117,15 @@ export interface OfficerCheckInResult {
   eventTitle: string
   checkedInAt: string
 }
+
+export interface AdminEvent {
+  id: string
+  title: string
+  description: string
+  category: string
+  startsAt: string
+  endsAt: string | null
+  location: string
+  status: 'draft' | 'published' | 'cancelled' | 'completed'
+  createdAt: string
+}

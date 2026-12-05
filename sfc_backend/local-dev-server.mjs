@@ -552,6 +552,118 @@ async function handleOfficerAccounts(req, res) {
   });
 }
 
+async function handleAdminEvents(req, res) {
+  const db = loadDb();
+  const caller = getAuthenticatedCaller(req, db);
+  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (caller.profile.role !== 'system_admin') {
+    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
+  }
+  const events = db.events || (db.events = []);
+
+  if (req.method === 'GET') {
+    return sendJson(res, req, 200, {
+      events: [...events].sort((a, b) => a.starts_at.localeCompare(b.starts_at)).map(mapLocalAdminEvent),
+    });
+  }
+
+  let body;
+  try { body = await readJsonBody(req); } catch {
+    return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
+  }
+  if (req.method === 'PATCH') {
+    const eventId = String(body.eventId || '');
+    const status = body.status;
+    if (!UUID_REGEX.test(eventId) || !['draft', 'published', 'cancelled'].includes(status)) {
+      return sendJson(res, req, 400, { error: 'Choose a valid event and status.' });
+    }
+    const event = events.find((item) => item.id === eventId);
+    if (!event) return sendJson(res, req, 404, { error: 'Event not found.' });
+    event.status = status;
+    event.updated_at = new Date().toISOString();
+    db.audit_logs.push({
+      id: crypto.randomUUID(), actor_id: caller.profile.id,
+      action: status === 'published' ? 'event_published' : 'event_status_changed',
+      entity_type: 'events', entity_id: event.id, metadata: { status }, created_at: event.updated_at,
+    });
+    saveDb(db);
+    return sendJson(res, req, 200, { event: mapLocalAdminEvent(event) });
+  }
+
+  const title = String(body.title || '').trim();
+  const description = String(body.description || '').trim();
+  const category = String(body.category || 'Fellowship').trim();
+  const location = String(body.location || '').trim();
+  const startsAtDate = new Date(body.startsAt);
+  const endsAtDate = body.endsAt ? new Date(body.endsAt) : null;
+  const status = body.status === 'published' ? 'published' : 'draft';
+  if (title.length < 2 || title.length > 160) return sendJson(res, req, 400, { error: 'Event title must be 2 to 160 characters.' });
+  if (description.length > 4000) return sendJson(res, req, 400, { error: 'Event description must be 4,000 characters or fewer.' });
+  if (category.length > 80 || location.length > 240) return sendJson(res, req, 400, { error: 'Category or location is too long.' });
+  if (Number.isNaN(startsAtDate.getTime()) || (endsAtDate && Number.isNaN(endsAtDate.getTime()))) {
+    return sendJson(res, req, 400, { error: 'Enter a valid event start and end date.' });
+  }
+  if (endsAtDate && endsAtDate < startsAtDate) return sendJson(res, req, 400, { error: 'Event end must be after its start.' });
+
+  const now = new Date().toISOString();
+  const event = {
+    id: crypto.randomUUID(), title, description, category,
+    starts_at: startsAtDate.toISOString(), ends_at: endsAtDate?.toISOString() ?? null,
+    location, status, created_by: caller.profile.id, created_at: now, updated_at: now,
+  };
+  events.push(event);
+  db.audit_logs.push({
+    id: crypto.randomUUID(), actor_id: caller.profile.id,
+    action: status === 'published' ? 'event_created_and_published' : 'event_created',
+    entity_type: 'events', entity_id: event.id, metadata: { status }, created_at: now,
+  });
+  saveDb(db);
+  return sendJson(res, req, 201, { event: mapLocalAdminEvent(event) });
+}
+
+function mapLocalAdminEvent(event) {
+  return {
+    id: event.id, title: event.title, description: event.description ?? '',
+    category: event.category ?? 'Fellowship', startsAt: event.starts_at,
+    endsAt: event.ends_at ?? null, location: event.location ?? '', status: event.status,
+    createdAt: event.created_at,
+  };
+}
+
+async function handleChangePassword(req, res) {
+  const db = loadDb();
+  const caller = getAuthenticatedCaller(req, db);
+  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (caller.profile.role !== 'system_admin') {
+    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
+  }
+  let body;
+  try { body = await readJsonBody(req); } catch {
+    return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
+  }
+  const currentPassword = String(body.currentPassword || '');
+  const newPassword = String(body.newPassword || '');
+  if (!currentPassword) return sendJson(res, req, 400, { error: 'Enter your current password.' });
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    return sendJson(res, req, 400, { error: 'New password must be between 8 and 128 characters.' });
+  }
+  if (newPassword === currentPassword) {
+    return sendJson(res, req, 400, { error: 'Choose a password different from your current one.' });
+  }
+  if (!verifyPassword(currentPassword, caller.user.password_hash)) {
+    return sendJson(res, req, 400, { error: 'Current password is incorrect.' });
+  }
+  caller.user.password_hash = hashPassword(newPassword);
+  const now = new Date().toISOString();
+  db.audit_logs.push({
+    id: crypto.randomUUID(), actor_id: caller.profile.id,
+    action: 'system_admin_password_changed', entity_type: 'profiles',
+    entity_id: caller.profile.id, metadata: {}, created_at: now,
+  });
+  saveDb(db);
+  return sendJson(res, req, 200, { message: 'Password updated successfully.' });
+}
+
 async function handleOfficerAttendance(req, res) {
   const db = loadDb();
   const caller = getAuthenticatedCaller(req, db);
@@ -759,6 +871,12 @@ export async function handleLocalDevRequest(req, res) {
     }
     if ((req.method === 'GET' || req.method === 'POST') && pathname === '/functions/v1/officer-accounts') {
       return await handleOfficerAccounts(req, res);
+    }
+    if (['GET', 'POST', 'PATCH'].includes(req.method) && pathname === '/functions/v1/admin-events') {
+      return await handleAdminEvents(req, res);
+    }
+    if (req.method === 'POST' && pathname === '/functions/v1/change-password') {
+      return await handleChangePassword(req, res);
     }
     if ((req.method === 'GET' || req.method === 'POST') && pathname === '/functions/v1/officer-attendance') {
       return await handleOfficerAttendance(req, res);

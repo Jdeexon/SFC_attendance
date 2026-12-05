@@ -7,7 +7,7 @@
 
 Design a welcoming, trustworthy, Christ-centered experience for **Students for Christ (SFC)**. The product includes a public information website and secure tools for students, SFC Officers, and System Admins. SFC is a Christian student organization/community, not a campus youth ministry.
 
-> **Current role boundary (2026-12-05):** Student registration immediately issues and emails the Student ID without admin approval. System Admin can only create/view SFC Officer accounts. Officer has exactly two bottom-bar menus: QR Scan and Manual Attendance. Both use published events. These current permissions supersede older screen directions below.
+> **Current role boundary (2026-12-05):** Student registration immediately issues and emails the Student ID without admin approval. System Admin has three menus: Officer Accounts, Events, and Settings (change own password). Officer has exactly two bottom-bar menus: QR Scan and Manual Attendance. Both use published events. These current permissions supersede older screen directions below.
 
 **Three-fold motto**
 - Church Centered Life — fellowship, serving the church, and living faith in community.
@@ -108,8 +108,11 @@ The current photography in `public/images/`, vision/mission/motto copy, and chur
 - Do not show an offline scan as confirmed attendance before the server accepts it.
 
 ### System Admin dashboard
-- Limit the dashboard to creating and viewing SFC Officer accounts. Do not add a student approval queue, event tools, broad account management, or attendance editing.
-- Make Officer creation clear, validate email/password, and show the resulting account list with status.
+- Provide exactly three clear menus: **Officer Accounts**, **Events**, and **Settings**.
+- Officer Accounts creates and lists Officer accounts; do not add a student approval queue or broad account management.
+- Events captures title, category, description, start/end, and location. Let the Admin save a draft or publish it for Officer attendance; published status must be obvious.
+- Settings changes the signed-in Admin's password with current password, new password, and confirmation fields.
+- Do not add attendance editing, reports, or branch management to the Admin dashboard.
 
 ## 7. Responsive, accessibility, and motion
 
