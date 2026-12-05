@@ -57,3 +57,10 @@ There are uncommitted source, migration, and Markdown changes on development1 fo
 - Updated the localhost seed in sfc_backend/local-dev-server.mjs and applied the roster to ignored local database sfc_backend/.local-dev-db.json. Existing rows are retained; former placeholder-only branches SPAB, SANT, and TPC are inactive. No student records were present when updated.
 - All listed branches start at sequence 1. The system formats IDs with at least five digits (for example, APPR-00001, although the supplied Aparri example used four digits).
 - The migration is ready for the connected Supabase database; apply it with the project migration workflow before the hosted database reflects the roster.
+
+
+## Registration church picker
+
+- Registration now uses a searchable combobox; options are alphabetically sorted by church name and show names only.
+- Selecting a branch still stores its database ID and uses its branch code internally for approval and Student ID generation. The registration confirmation UI does not display the code.
+- Keyboard support: Arrow keys move through results, Enter selects, and Escape closes the list.

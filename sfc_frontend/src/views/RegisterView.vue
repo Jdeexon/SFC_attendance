@@ -14,11 +14,21 @@ const submitting = ref(false)
 const showPassword = ref(false)
 const branchConfirmationOpen = ref(false)
 const branchConfirmed = ref(false)
+const branchSearch = ref('')
+const branchOptionsOpen = ref(false)
+const highlightedBranchIndex = ref(0)
 const errorMessage = ref('')
 const successMessage = ref('')
 const form = reactive({ fullName: '', email: '', password: '', churchId: '', privacyConsent: false })
 
 const selectedBranch = computed(() => branches.value.find((branch) => branch.id === form.churchId) ?? null)
+const sortedBranches = computed(() =>
+  [...branches.value].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+)
+const filteredBranches = computed(() => {
+  const query = branchSearch.value.trim().toLocaleLowerCase()
+  return sortedBranches.value.filter((branch) => branch.name.toLocaleLowerCase().includes(query))
+})
 
 onMounted(async () => {
   try {
@@ -29,6 +39,40 @@ onMounted(async () => {
     loadingBranches.value = false
   }
 })
+
+function handleBranchSearchInput() {
+  if (selectedBranch.value?.name !== branchSearch.value) {
+    form.churchId = ''
+    branchConfirmed.value = false
+  }
+  branchOptionsOpen.value = true
+  highlightedBranchIndex.value = -1
+}
+
+function chooseBranch(branch: ChurchBranch) {
+  form.churchId = branch.id
+  branchSearch.value = branch.name
+  branchConfirmed.value = false
+  branchOptionsOpen.value = false
+}
+
+function moveBranchHighlight(direction: number) {
+  if (!branchOptionsOpen.value) branchOptionsOpen.value = true
+  if (!filteredBranches.value.length) return
+  const count = filteredBranches.value.length
+  if (highlightedBranchIndex.value < 0) {
+    highlightedBranchIndex.value = direction > 0 ? 0 : count - 1
+    return
+  }
+  highlightedBranchIndex.value = (highlightedBranchIndex.value + direction + count) % count
+}
+
+function chooseHighlightedBranch(event: KeyboardEvent) {
+  if (!branchOptionsOpen.value) return
+  event.preventDefault()
+  const branch = filteredBranches.value[highlightedBranchIndex.value]
+  if (branch) chooseBranch(branch)
+}
 
 function confirmBranch() {
   if (!selectedBranch.value) return
@@ -126,12 +170,55 @@ async function submitRegistration() {
           </div>
           <div>
             <label for="register-branch" class="block text-xs font-bold uppercase tracking-[0.12em]">Church branch</label>
-            <select id="register-branch" v-model="form.churchId" required :disabled="loadingBranches || branches.length === 0" @change="branchConfirmed = false" class="mt-2 w-full rounded-lg border border-[#E7DECB] bg-white px-4 py-3 text-sm focus:border-[#C8A24E] focus:outline-none disabled:bg-[#FAF7F0]">
-              <option value="" disabled>{{ loadingBranches ? 'Loading branches…' : branches.length ? 'Choose your church branch' : 'No branches available' }}</option>
-              <option v-for="branch in branches" :key="branch.id" :value="branch.id">{{ branch.name }} ({{ branch.branch_code }})</option>
-            </select>
+            <div class="relative mt-2">
+              <input
+                id="register-branch"
+                v-model="branchSearch"
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                :aria-expanded="branchOptionsOpen"
+                aria-controls="register-branch-options"
+                :aria-activedescendant="branchOptionsOpen && highlightedBranchIndex >= 0 && filteredBranches[highlightedBranchIndex] ? 'branch-option-' + filteredBranches[highlightedBranchIndex].id : undefined"
+                :placeholder="loadingBranches ? 'Loading churches…' : branches.length ? 'Type to search churches' : 'No churches available'"
+                :disabled="loadingBranches || branches.length === 0"
+                autocomplete="off"
+                class="w-full rounded-lg border border-[#E7DECB] bg-white px-4 py-3 text-sm focus:border-[#C8A24E] focus:outline-none disabled:bg-[#FAF7F0]"
+                @focus="branchOptionsOpen = true; highlightedBranchIndex = -1"
+                @input="handleBranchSearchInput"
+                @keydown.down.prevent="moveBranchHighlight(1)"
+                @keydown.up.prevent="moveBranchHighlight(-1)"
+                @keydown.enter="chooseHighlightedBranch"
+                @keydown.esc="branchOptionsOpen = false"
+                @blur="branchOptionsOpen = false"
+              />
+              <ul
+                v-if="branchOptionsOpen"
+                id="register-branch-options"
+                role="listbox"
+                class="absolute z-20 mt-2 max-h-60 w-full overflow-y-auto rounded-lg border border-[#E7DECB] bg-white py-1 shadow-lg"
+              >
+                <li v-if="!filteredBranches.length" class="px-4 py-3 text-sm text-[#647087]">
+                  {{ branchSearch.trim() ? 'No matching churches' : 'No churches available' }}
+                </li>
+                <li
+                  v-for="(branch, index) in filteredBranches"
+                  :id="'branch-option-' + branch.id"
+                  :key="branch.id"
+                  role="option"
+                  :aria-selected="form.churchId === branch.id"
+                  :class="highlightedBranchIndex === index ? 'bg-[#FAF7F0] text-[#0B162C]' : 'text-[#3A465E]'"
+                  class="cursor-pointer px-4 py-3 text-sm hover:bg-[#FAF7F0]"
+                  @mousedown.prevent
+                  @mousemove="highlightedBranchIndex = index"
+                  @click="chooseBranch(branch)"
+                >
+                  {{ branch.name }}
+                </li>
+              </ul>
+            </div>
             <button v-if="selectedBranch && !branchConfirmed" type="button" class="mt-2 text-xs font-semibold text-[#9F7C30] underline underline-offset-4" @click="branchConfirmationOpen = true">Confirm {{ selectedBranch.name }} as my branch</button>
-            <p v-else-if="branchConfirmed && selectedBranch" class="mt-2 text-xs font-semibold text-[#287A55]">{{ selectedBranch.name }} ({{ selectedBranch.branch_code }}) confirmed</p>
+            <p v-else-if="branchConfirmed && selectedBranch" class="mt-2 text-xs font-semibold text-[#287A55]">{{ selectedBranch.name }} confirmed</p>
           </div>
           <details class="rounded-lg border border-[#E7DECB] bg-[#FAF7F0] px-4 py-3 text-sm text-[#3A465E]">
             <summary class="cursor-pointer font-semibold text-[#0B162C]">Data Privacy Notice</summary>
@@ -161,7 +248,7 @@ async function submitRegistration() {
     <div v-if="branchConfirmationOpen && selectedBranch" class="fixed inset-0 z-50 flex items-center justify-center bg-[#070F1F]/65 p-5" @click.self="branchConfirmationOpen = false">
       <section role="dialog" aria-modal="true" aria-labelledby="branch-confirm-title" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
         <h2 id="branch-confirm-title" class="font-serif text-2xl font-semibold">Confirm your branch</h2>
-        <p class="mt-3 text-sm leading-relaxed text-[#3A465E]">Your permanent Student ID will use <strong>{{ selectedBranch.branch_code }}</strong> as its prefix, and your membership will be linked to <strong>{{ selectedBranch.name }}</strong>. Is this correct?</p>
+        <p class="mt-3 text-sm leading-relaxed text-[#3A465E]">Your registration will be linked to <strong>{{ selectedBranch.name }}</strong>. Is this the correct church?</p>
         <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button type="button" class="min-h-10 rounded-lg border border-[#E7DECB] px-4 text-sm font-semibold" @click="branchConfirmationOpen = false">Go back</button>
           <button type="button" class="min-h-10 rounded-lg bg-[#0B162C] px-4 text-sm font-semibold text-white" @click="confirmBranch">Yes, confirm branch</button>
