@@ -164,12 +164,12 @@ ID allocation requirements:
 
 Use Supabase Auth and link each account to one application profile. Never store plaintext passwords.
 - **Students** sign in using **Student ID + password** (resolved server-side via a trusted Edge Function / secure RPC to their Supabase Auth email; pending/rejected students have no Student ID and cannot sign in yet).
-- **Attendance Staff** and **System Administrators** sign in using **email + password**.
+- Students, Attendance Staff, and System Administrators use the same /signin page. Students enter Student ID + password; Attendance Staff and System Administrators enter email + password. The authenticated profile determines the role and destination.
 
 Roles (v1):
 - **Student:** own profile (including completing optional profile details after sign-in), QR credential actions permitted to the student, own attendance history, and published announcements.
 - **Event staff:** assigned events and minimum information needed to check attendance.
-- **System administrator:** organization-wide management, registration approvals, announcements, post-event attendance corrections, and reports.
+- **System administrator:** organization-wide management, registration approvals, staff-account creation, announcements, post-event attendance corrections, and reports.
 - **Public visitor:** public pages and registration entry point only; no private data access.
 
 Security requirements:
@@ -295,16 +295,18 @@ Minimum tests:
 1. **Foundation:** inspect repository, configure Vue app, shared layouts, design tokens, public website.
 2. **Database/security:** Supabase schema/migrations, Auth, profile/role model, RLS tests.
 3. **Churches and students:** dynamic branch management, registration, branch-specific ID allocation, approval policy, student portal.
-4. **Events and attendance:** event management, staff assignments, QR issuance, scanner PWA, trusted check-in, manual fallback, duplicate protection.
-5. **Administration:** dashboard, live account metrics, student/staff/branch management, reports, Excel export, audit logs.
-6. **Launch:** security and mobile testing, backup rehearsal, Cloudflare deployment, HTTPS and production verification.
+4. **Staff accounts:** system administrators create Attendance Staff accounts with email and an initial password; staff sign in through the shared page and are directed to the staff portal. Event assignment and scanning remain future work.
+5. **Events and attendance:** event management, staff assignments, QR issuance, scanner PWA, trusted check-in, manual fallback, duplicate protection.
+6. **Administration:** dashboard, live account metrics, student/staff/branch management, reports, Excel export, audit logs.
+7. **Launch:** security and mobile testing, backup rehearsal, Cloudflare deployment, HTTPS and production verification.
 
 ## 16. Confirmed policies & remaining decisions
 
 **Confirmed for v1:**
 - Required registration fields: Full Name, Email, Password, Church Branch (with explicit confirmation), and Privacy Notice consent; optional info added post-login.
 - Registration approval: System Administrator approval required; Student ID allocated upon approval and emailed to the student.
-- Login identifier: Student ID + password for students; email + password for staff and administrators.
+- Shared sign-in: Student ID + password for students; email + password for staff and System Administrators. Backend profile role selects the correct destination.
+- System Administrators can create Attendance Staff accounts; staff scanning and event assignment are not yet implemented.
 - Roles: Student, Attendance Staff, System Administrator (`Church Administrator` excluded from v1).
 - Branch codes: Locked once any Student ID has been issued for that branch.
 - Attendance edits: System Administrators can manually add, correct, or void attendance after an event ends (audit-logged).

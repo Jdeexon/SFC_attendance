@@ -29,6 +29,12 @@ sfc_backend/
         index.ts
       approve-student/
         index.ts
+      admin-registrations/
+        index.ts
+      account-session/
+        index.ts
+      staff-accounts/
+        index.ts
       student-portal/
         index.ts
 ```
@@ -41,11 +47,11 @@ Run the local development server from `sfc_backend/`:
 npm run dev
 ```
 
-It listens on `http://127.0.0.1:54321`, persists state locally in `.local-dev-db.json` (gitignored), seeds the 37 confirmed church branches, and creates one **local-dev-only** System Administrator account (`admin@sfc.local` / `Admin12345!`) for testing registration approvals.
+It listens on http://127.0.0.1:54321, persists local state in the gitignored .local-dev-db.json, seeds 37 confirmed church branches, and creates the local-only System Administrator account admin@sfc.local / Admin12345!. Admins can approve registrations and create attendance staff accounts.
 
 > **Important:** `local-dev-server.mjs` is strictly for localhost development before connecting to Supabase. Production uses `sfc_backend/supabase/` (PostgreSQL + RLS + Supabase Auth + Edge Functions).
 
-## Current Coverage (Registration, Login & Student Portal)
+## Current Coverage (Accounts, Registration, Login & Student Portal)
 
 1. **`20261204000001_initial_auth_and_registration.sql`**
    - Creates `churches`, `profiles`, `students`, `qr_credentials`, and `audit_logs`.
@@ -71,7 +77,7 @@ It listens on `http://127.0.0.1:54321`, persists state locally in `.local-dev-db
    - Returns only the authenticated student's identity, active QR credential, published events and announcements, and own attendance history.
    - Saves only optional profile fields for the authenticated approved student. The local development server supports the same profile update contract.
 
-Event/announcement management and the staff attendance check-in workflow are not implemented yet; the student portal shows honest empty states until records are published/recorded.
+Event/announcement management, staff event assignments, and the staff attendance check-in workflow are not implemented yet; the student portal shows honest empty states until records are published/recorded.
 
 ## Required Edge Function Secrets
 
@@ -81,3 +87,11 @@ Configure these in Supabase (`Dashboard → Edge Functions → Secrets` or `supa
 - `RESEND_API_KEY` *(optional)*: API key for sending approval emails containing the assigned Student ID.
 - `RESEND_FROM_EMAIL` *(optional)*: verified sender address for Resend.
 - `ALLOWED_ORIGIN` *(optional)*: comma-separated frontend origins for CORS (e.g., `http://localhost:5173,https://your-site.pages.dev`).
+
+
+## Shared sign-in and staff accounts
+
+- GET /functions/v1/account-session resolves the authenticated profile role for email sign-in and session restoration.
+- GET/POST /functions/v1/staff-accounts is restricted to active System Administrators. It lists staff accounts or creates an Auth user and attendance_staff profile, then records an audit event.
+- Students use Student ID/password; Attendance Staff and System Administrators use email/password on the shared sign-in page.
+- The staff portal currently confirms account access only. Event assignment and attendance scanning remain future work.

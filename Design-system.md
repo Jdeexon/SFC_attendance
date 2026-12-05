@@ -87,6 +87,7 @@ Hero:
 The current photography in `public/images/`, vision/mission/motto copy, and church location address are temporary placeholders and may be updated anytime once SFC finalizes official wording, approved photography, and location details. Never imply temporary stock/placeholder imagery depicts actual SFC members.
 
 ### Registration & Student dashboard
+- Use one shared sign-in page: students enter Student ID, while Attendance Staff and System Administrators enter email; the authenticated role controls the destination.
 - Registration collects only Full Name, Email, Password, Church Branch (with an explicit confirmation dialog/step for the chosen branch), and Privacy Notice consent; pending accounts await System Administrator approval.
 - Students sign in using their assigned Student ID (`BRANCHCODE-00001`) and password (delivered via email upon approval), then redirect to their dedicated Student Dashboard (`/student`).
 - **Student Dashboard Navigation:** Fixed **horizontal bottom navigation bar** with four concise items:

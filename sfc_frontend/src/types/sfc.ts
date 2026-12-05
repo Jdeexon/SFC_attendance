@@ -73,6 +73,16 @@ export interface StudentProfile extends StudentOptionalDetails {
   recentRecords: AttendanceEntry[]
 }
 
+export type AccountRole = 'student' | 'attendance_staff' | 'system_admin'
+
+export interface StaffAccount {
+  id: string
+  fullName: string
+  email: string
+  accountStatus: 'active' | 'disabled'
+  createdAt: string
+}
+
 export interface LoginPayload {
   identifier: string
   password: string

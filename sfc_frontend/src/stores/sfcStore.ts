@@ -7,6 +7,7 @@ import {
   sfcApi,
 } from '@/services/api'
 import type {
+  AccountRole,
   AnnouncementItem,
   LoginPayload,
   MissionPillar,
@@ -14,6 +15,7 @@ import type {
   StudentOptionalDetails,
   StudentProfile,
   StudentRegistration,
+  StaffAccount,
   UpcomingEvent,
 } from '@/types/sfc'
 
@@ -23,7 +25,7 @@ export const useSfcStore = defineStore('sfc', () => {
 
   // Authentication & Student Dashboard State
   const isAuthenticated = ref(false)
-  const accountRole = ref<'student' | 'system_admin' | null>(null)
+  const accountRole = ref<AccountRole | null>(null)
   const accountName = ref('')
   const isDemoSession = ref(false)
   const isLoadingAuth = ref(false)
@@ -31,6 +33,7 @@ export const useSfcStore = defineStore('sfc', () => {
   const upcomingEvents = ref<UpcomingEvent[]>([...DEMO_UPCOMING_EVENTS])
   const announcements = ref<AnnouncementItem[]>([...DEMO_ANNOUNCEMENTS])
   const pendingRegistrations = ref<StudentRegistration[]>([])
+  const staffAccounts = ref<StaffAccount[]>([])
 
   // Central Identity: Three-Fold Motto
   const mottoPillars = ref<MottoPillar[]>([
@@ -141,14 +144,20 @@ export const useSfcStore = defineStore('sfc', () => {
     isLoadingAuth.value = true
     try {
       if (payload.identifier.includes('@')) {
-        const result = await sfcApi.loginAdmin(payload)
-        accountRole.value = 'system_admin'
+        const result = await sfcApi.loginEmailAccount(payload)
+        accountRole.value = result.role
         accountName.value = result.fullName
         pendingRegistrations.value = result.registrations
+        staffAccounts.value = result.staffAccounts
         isAuthenticated.value = true
         isDemoSession.value = false
-        localStorage.setItem('sfc_account_role', 'system_admin')
-        showToast(`Signed in as ${result.fullName}`)
+        localStorage.setItem('sfc_account_role', result.role)
+        if (payload.rememberMe) {
+          localStorage.setItem('sfc_remembered_id', payload.identifier.trim())
+        } else {
+          localStorage.removeItem('sfc_remembered_id')
+        }
+        showToast('Signed in as ' + result.fullName)
         return
       }
       const result = await sfcApi.loginStudent(payload)
@@ -176,14 +185,26 @@ export const useSfcStore = defineStore('sfc', () => {
     if (!localStorage.getItem('sfc_access_token')) return false
     isLoadingAuth.value = true
     try {
-      if (localStorage.getItem('sfc_account_role') === 'system_admin') {
-        pendingRegistrations.value = await sfcApi.getAdminRegistrations()
-        accountRole.value = 'system_admin'
-        accountName.value = 'System Administrator'
+      const session = await sfcApi.getAccountSession()
+      accountRole.value = session.profile.role
+      accountName.value = session.profile.fullName
+      isDemoSession.value = false
+
+      if (session.profile.role === 'system_admin') {
+        const [registrations, accounts] = await Promise.all([
+          sfcApi.getAdminRegistrations(),
+          sfcApi.getStaffAccounts(),
+        ])
+        pendingRegistrations.value = registrations
+        staffAccounts.value = accounts
         isAuthenticated.value = true
-        isDemoSession.value = false
         return true
       }
+      if (session.profile.role === 'attendance_staff') {
+        isAuthenticated.value = true
+        return true
+      }
+
       const result = await sfcApi.getStudentPortal()
       studentProfile.value = result.profile
       upcomingEvents.value = result.events
@@ -195,6 +216,12 @@ export const useSfcStore = defineStore('sfc', () => {
       return true
     } catch {
       localStorage.removeItem('sfc_access_token')
+      localStorage.removeItem('sfc_account_role')
+      isAuthenticated.value = false
+      accountRole.value = null
+      accountName.value = ''
+      staffAccounts.value = []
+      pendingRegistrations.value = []
       return false
     } finally {
       isLoadingAuth.value = false
@@ -216,6 +243,12 @@ export const useSfcStore = defineStore('sfc', () => {
     showToast(isDemoSession.value ? 'Profile details updated in preview mode.' : 'Profile details saved.')
   }
 
+  async function createStaffAccount(payload: { fullName: string; email: string; password: string }) {
+    await sfcApi.createStaffAccount(payload)
+    staffAccounts.value = await sfcApi.getStaffAccounts()
+    showToast('Attendance staff account created.')
+  }
+
   async function decideRegistration(studentId: string, decision: 'approve' | 'reject') {
     await sfcApi.decideStudentRegistration(studentId, decision)
     pendingRegistrations.value = await sfcApi.getAdminRegistrations()
@@ -229,7 +262,9 @@ export const useSfcStore = defineStore('sfc', () => {
     accountRole.value = null
     accountName.value = ''
     isDemoSession.value = false
-    showToast('Signed out of the Student Dashboard.')
+    staffAccounts.value = []
+    pendingRegistrations.value = []
+    showToast('Signed out of the SFC Portal.')
   }
 
   return {
@@ -244,6 +279,7 @@ export const useSfcStore = defineStore('sfc', () => {
     upcomingEvents,
     announcements,
     pendingRegistrations,
+    staffAccounts,
     mottoPillars,
     visionStatement,
     missionPillars,
@@ -254,6 +290,7 @@ export const useSfcStore = defineStore('sfc', () => {
     enterDemoPreview,
     updateOptionalProfile,
     decideRegistration,
+    createStaffAccount,
     logoutStudent,
   }
 })

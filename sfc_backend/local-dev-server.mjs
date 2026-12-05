@@ -482,6 +482,93 @@ async function handleLoginStaffOrAdmin(req, res) {
   });
 }
 
+async function handleAccountSession(req, res) {
+  const db = loadDb();
+  const caller = getAuthenticatedCaller(req, db);
+  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (!['student', 'attendance_staff', 'system_admin'].includes(caller.profile.role)) {
+    return sendJson(res, req, 403, { error: 'This account does not have an SFC portal role.' });
+  }
+  return sendJson(res, req, 200, {
+    profile: {
+      id: caller.profile.id,
+      fullName: caller.profile.full_name,
+      role: caller.profile.role,
+      accountStatus: caller.profile.account_status,
+    },
+  });
+}
+
+async function handleStaffAccounts(req, res) {
+  const db = loadDb();
+  const caller = getAuthenticatedCaller(req, db);
+  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (caller.profile.role !== 'system_admin') {
+    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
+  }
+
+  if (req.method === 'GET') {
+    const staffAccounts = db.profiles
+      .filter((profile) => profile.role === 'attendance_staff')
+      .map((profile) => ({
+        id: profile.id,
+        fullName: profile.full_name,
+        email: db.users.find((user) => user.id === profile.id)?.email ?? '',
+        accountStatus: profile.account_status,
+        createdAt: profile.created_at,
+      }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return sendJson(res, req, 200, { staffAccounts });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
+  }
+  const fullName = String(body.fullName || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  if (fullName.length < 2 || fullName.length > 120) {
+    return sendJson(res, req, 400, { error: 'Full name must be between 2 and 120 characters.' });
+  }
+  if (!EMAIL_REGEX.test(email)) {
+    return sendJson(res, req, 400, { error: 'Please provide a valid email address.' });
+  }
+  if (password.length < 8) {
+    return sendJson(res, req, 400, { error: 'Password must be at least 8 characters long.' });
+  }
+  if (db.users.some((user) => user.email === email)) {
+    return sendJson(res, req, 409, { error: 'An account with this email address already exists.' });
+  }
+
+  const now = new Date().toISOString();
+  const userId = crypto.randomUUID();
+  db.users.push({ id: userId, email, password_hash: hashPassword(password), created_at: now });
+  db.profiles.push({
+    id: userId,
+    full_name: fullName,
+    role: 'attendance_staff',
+    account_status: 'active',
+    created_at: now,
+    updated_at: now,
+  });
+  db.audit_logs.push({
+    id: crypto.randomUUID(),
+    actor_id: caller.profile.id,
+    action: 'staff_account_created',
+    entity_type: 'profiles',
+    entity_id: userId,
+    metadata: { role: 'attendance_staff' },
+    created_at: now,
+  });
+  saveDb(db);
+  return sendJson(res, req, 201, {
+    account: { id: userId, fullName, email, accountStatus: 'active', createdAt: now },
+  });
+}
+
 async function handleApproveStudent(req, res) {
   const db = loadDb();
   const caller = getAuthenticatedCaller(req, db);
@@ -749,6 +836,12 @@ export async function handleLocalDevRequest(req, res) {
     }
     if (req.method === 'GET' && pathname === '/functions/v1/admin-registrations') {
       return await handleAdminRegistrations(req, res);
+    }
+    if (req.method === 'GET' && pathname === '/functions/v1/account-session') {
+      return await handleAccountSession(req, res);
+    }
+    if ((req.method === 'GET' || req.method === 'POST') && pathname === '/functions/v1/staff-accounts') {
+      return await handleStaffAccounts(req, res);
     }
     if ((req.method === 'GET' || req.method === 'PATCH') && pathname === '/functions/v1/student-portal') {
       return await handleStudentPortal(req, res);

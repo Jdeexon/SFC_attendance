@@ -143,6 +143,7 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 
 - Live summary counts for students (pending/approved), staff, administrators, authenticated accounts, active branches, events, announcements, and attendance.
 - Review and approve/reject pending student registrations (triggering atomic Student ID allocation, QR issuance, and approval email).
+- Create and view Attendance Staff accounts. Staff use email/password on the same sign-in page as students and administrators; the authenticated role controls portal access.
 - Search/filter students by name, Student ID, branch, and status.
 - Manage accounts, roles, branches, events, staff assignments, announcements, and attendance (including post-event voids/corrections) according to permissions.
 - View attendance by event, date, and church branch.
@@ -205,7 +206,8 @@ Use foreign keys, indexes, constraints, and migrations. Link application profile
 **Confirmed policies:**
 - Required registration fields: Full Name, Email, Password, Church Branch (with explicit confirmation), and Privacy Notice consent; optional info added after sign-in.
 - Approval & ID allocation: Admin approval required; `{BRANCH_CODE}-{SEQUENCE}` Student ID allocated upon approval and sent via email.
-- Sign-in identifier: Student ID + password for students; email + password for staff/admins.
+- Shared sign-in identifier: Student ID + password for students; email + password for Attendance Staff and System Administrators. The backend profile determines the role.
+- System Administrators create Attendance Staff accounts; event assignment and attendance scanning remain future work.
 - Roles in v1: Student, Attendance Staff, System Administrator (`Church Administrator` removed).
 - Branch codes: Locked once any Student ID has been issued for that branch.
 - Attendance edits: Admins can void or manually add/correct attendance after an event (audit-logged).

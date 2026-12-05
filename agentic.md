@@ -18,7 +18,7 @@ SFC is a Vue 3 + TypeScript + Vite frontend with a Supabase/PostgreSQL backend a
 - Added session restoration, profile persistence, real portal data loading, and honest empty states. Demo content remains confined to the explicit demo preview.
 - Added registration screen at `/register`, active branches loaded from the backend, required branch confirmation, privacy notice/consent, field validation, pending-submission confirmation, and API error feedback.
 - Linked registration from the public hero, desktop/mobile navigation, and sign-in page.
-- Made sign-in role-aware: student IDs use student login; email/password uses the admin auth flow. Added `/admin` pending-registration review and approve/reject actions, backed by the local endpoint and a protected Supabase `admin-registrations` function.
+- Made sign-in role-aware: students use Student ID; attendance staff and system administrators use email/password on the same sign-in page. Added /admin registration review and protected account administration.
 - Updated frontend env example for Supabase URL/publishable key and documented student portal backend coverage.
 - Added this handoff file.
 
@@ -66,3 +66,12 @@ There are uncommitted source, migration, and Markdown changes on development1 fo
 - Keyboard support: Arrow keys move through results, Enter selects, and Escape closes the list.
 
 - Church confirmation is an inline checkbox shown after a branch is selected; changing the search selection clears the check.
+
+## Staff accounts and shared sign-in
+
+- The shared /signin page resolves email account roles from the authenticated backend profile; email login no longer assumes every user is an administrator.
+- System administrators can create and view attendance staff accounts from the Admin Dashboard. Creation is enforced by the local admin-only endpoint or protected Supabase staff-accounts Edge Function; the server assigns attendance_staff and never accepts a role from the client.
+- Added account-session role lookup, staff login restoration, a role-guarded /staff landing page, and the local backend equivalent.
+- Staff use email/password. The admin sets an initial password and shares it securely. Student login remains Student ID/password.
+- The staff landing page is informational: event assignments, QR scanning, and attendance writes are still unimplemented.
+- The saved local database still has only its seeded System Administrator; no student or staff accounts were created during this change. The frontend build and local backend syntax check passed. Supabase Edge Functions were added to source but not deployed because this checkout has no linked Supabase project, credentials, or Deno CLI.

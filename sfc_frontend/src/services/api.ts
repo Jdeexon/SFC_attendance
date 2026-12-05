@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type {
+  AccountRole,
   AnnouncementItem,
   ChurchBranch,
   LoginPayload,
@@ -7,6 +8,7 @@ import type {
   StudentRegistration,
   StudentOptionalDetails,
   StudentProfile,
+  StaffAccount,
   UpcomingEvent,
 } from '@/types/sfc'
 
@@ -162,13 +164,25 @@ interface BackendPortalResponse {
   attendanceHistory?: StudentProfile['recentRecords']
 }
 
+interface BackendAccountSession {
+  profile: {
+    id: string
+    fullName: string
+    role: AccountRole
+    accountStatus: 'active' | 'disabled'
+  }
+}
+
 export const sfcApi = {
-  async loginAdmin(payload: LoginPayload): Promise<{ fullName: string; registrations: StudentRegistration[] }> {
+  async loginEmailAccount(payload: LoginPayload): Promise<{
+    fullName: string
+    role: Exclude<AccountRole, 'student'>
+    registrations: StudentRegistration[]
+    staffAccounts: StaffAccount[]
+  }> {
     const { data } = await apiClient.post<{
       access_token?: string
       session?: { access_token: string }
-      profile?: { fullName?: string; role?: string }
-      user?: { user_metadata?: { full_name?: string }; email?: string }
     }>('/auth/v1/token?grant_type=password', {
       email: payload.identifier.trim().toLowerCase(),
       password: payload.password,
@@ -177,10 +191,28 @@ export const sfcApi = {
     if (!token) throw new Error('Login response did not contain an access token.')
     localStorage.setItem('sfc_access_token', token)
     try {
-      const registrations = await sfcApi.getAdminRegistrations()
+      const { data: accountData } = await apiClient.get<BackendAccountSession>('/functions/v1/account-session')
+      if (accountData.profile.role === 'student') {
+        throw new Error('Students must sign in using their Student ID.')
+      }
+      if (accountData.profile.role !== 'system_admin' && accountData.profile.role !== 'attendance_staff') {
+        throw new Error('This account cannot access the SFC portal.')
+      }
+      let registrations: StudentRegistration[] = []
+      let staffAccounts: StaffAccount[] = []
+      if (accountData.profile.role === 'system_admin') {
+        const adminData = await Promise.all([
+          sfcApi.getAdminRegistrations(),
+          sfcApi.getStaffAccounts(),
+        ])
+        registrations = adminData[0]
+        staffAccounts = adminData[1]
+      }
       return {
-        fullName: data.profile?.fullName ?? data.user?.user_metadata?.full_name ?? data.user?.email ?? payload.identifier,
+        fullName: accountData.profile.fullName,
+        role: accountData.profile.role,
         registrations,
+        staffAccounts,
       }
     } catch (error) {
       localStorage.removeItem('sfc_access_token')
@@ -188,9 +220,23 @@ export const sfcApi = {
     }
   },
 
+  async getAccountSession(): Promise<BackendAccountSession> {
+    const { data } = await apiClient.get<BackendAccountSession>('/functions/v1/account-session')
+    return data
+  },
+
   async getAdminRegistrations(): Promise<StudentRegistration[]> {
     const { data } = await apiClient.get<{ registrations: StudentRegistration[] }>('/functions/v1/admin-registrations')
     return data.registrations
+  },
+
+  async getStaffAccounts(): Promise<StaffAccount[]> {
+    const { data } = await apiClient.get<{ staffAccounts: StaffAccount[] }>('/functions/v1/staff-accounts')
+    return data.staffAccounts
+  },
+
+  async createStaffAccount(payload: { fullName: string; email: string; password: string }): Promise<void> {
+    await apiClient.post('/functions/v1/staff-accounts', payload)
   },
 
   async decideStudentRegistration(studentId: string, decision: 'approve' | 'reject'): Promise<void> {

@@ -31,7 +31,7 @@ async function handleSignIn() {
   forgotNotice.value = false
 
   if (!form.identifier.trim()) {
-    formError.value = 'Enter your Student ID or administrator email.'
+    formError.value = 'Enter your Student ID or staff/admin email.'
     return
   }
   if (!form.password.trim()) {
@@ -45,7 +45,12 @@ async function handleSignIn() {
       password: form.password,
       rememberMe: form.rememberMe,
     })
-    await router.push({ name: store.accountRole === 'system_admin' ? 'admin-dashboard' : 'student-dashboard' })
+    const destination = store.accountRole === 'system_admin'
+      ? 'admin-dashboard'
+      : store.accountRole === 'attendance_staff'
+        ? 'staff-dashboard'
+        : 'student-dashboard'
+    await router.push({ name: destination })
   } catch (err) {
     if (axios.isAxiosError(err)) {
       const apiError = err.response?.data?.error
@@ -54,7 +59,7 @@ async function handleSignIn() {
           ? apiError
           : 'Could not reach the local backend. Start `sfc_backend` or use Demo Preview below.'
     } else {
-      formError.value = 'Unable to sign in right now. Please try again.'
+      formError.value = err instanceof Error ? err.message : 'Unable to sign in right now. Please try again.'
     }
   }
 }
@@ -136,28 +141,27 @@ function handleForgotPassword() {
           </div>
 
           <h1 class="font-serif text-3xl font-semibold tracking-tight text-[#0B162C] sm:text-4xl">
-            Student Sign In
+            SFC Portal Sign In
           </h1>
           <p class="mt-3 text-sm leading-relaxed text-[#3A465E]">
-            Sign in to access your Students for Christ digital ID, personal QR check-in pass, and
-            fellowship attendance records.
+            Students sign in with Student ID. Attendance Staff and System Administrators sign in with email.
           </p>
 
           <form class="mt-8 space-y-5" @submit.prevent="handleSignIn" novalidate>
-            <!-- Student ID -->
+            <!-- Student ID or staff/admin email -->
             <div>
               <label
                 for="login-identifier"
                 class="block text-xs font-bold uppercase tracking-[0.16em] text-[#0B162C]"
               >
-                Student ID or admin email
+                Student ID or staff/admin email
               </label>
               <input
                 id="login-identifier"
                 v-model="form.identifier"
                 type="text"
                 autocomplete="username"
-                placeholder="Student ID or admin@sfc.local"
+                placeholder="Student ID or email address"
                 class="mt-2 w-full border border-[#E7DECB] bg-white px-4 py-3.5 text-sm text-[#0B162C] placeholder:text-[#647087]/60 focus:border-[#C8A24E] focus:outline-none"
               />
             </div>
