@@ -36,16 +36,13 @@ values
   ('Natappian', 'NATP', true),
   ('Parabba', 'PARB', true),
   ('Roma', 'ROMA', true),
+  ('San Antonio', 'SANT', true),
+  ('San Pablo', 'SPAB', true),
   ('Sisim', 'SISM', true),
+  ('Tuguegarao', 'TPC', true),
   ('1st Tabuk', '1TABK', true),
   ('2nd Tabuk', '2TABK', true)
 on conflict (branch_code) do update
 set name = excluded.name,
     is_active = true,
     updated_at = now();
-
--- Retire former sample-only branches omitted from the confirmed roster.
--- Existing student records and branch rows are preserved.
-update public.churches
-set is_active = false, updated_at = now()
-where branch_code in ('SPAB', 'SANT', 'TPC');

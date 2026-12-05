@@ -59,7 +59,10 @@ const SEED_CHURCHES = [
   { name: 'Natappian', branch_code: 'NATP' },
   { name: 'Parabba', branch_code: 'PARB' },
   { name: 'Roma', branch_code: 'ROMA' },
+  { name: 'San Antonio', branch_code: 'SANT' },
+  { name: 'San Pablo', branch_code: 'SPAB' },
   { name: 'Sisim', branch_code: 'SISM' },
+  { name: 'Tuguegarao', branch_code: 'TPC' },
   { name: '1st Tabuk', branch_code: '1TABK' },
   { name: '2nd Tabuk', branch_code: '2TABK' },
 ];

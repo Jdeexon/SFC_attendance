@@ -147,11 +147,14 @@ Current confirmed roster (each branch starts at sequence 1; IDs use a five-digit
 | Natappian | NATP | NATP-00001 |
 | Parabba | PARB | PARB-00001 |
 | Roma | ROMA | ROMA-00001 |
+| San Antonio | SANT | SANT-00001 |
+| San Pablo | SPAB | SPAB-00001 |
 | Sisim | SISM | SISM-00001 |
+| Tuguegarao | TPC | TPC-00001 |
 | 1st Tabuk | 1TABK | 1TABK-00001 |
 | 2nd Tabuk | 2TABK | 2TABK-00001 |
 
-This is the complete roster supplied for the current setup. Branches remain database-managed; administrators can add future branches without a code deployment.
+This is the complete 40-branch roster supplied for the current setup. Branches remain database-managed; future additions require the authorized database workflow.
 
 ID allocation requirements:
 1. Registration requires only `Full Name`, `Email`, `Password`, `Church Branch` (loaded from active `churches` records), and a Data Privacy consent checkbox, with an explicit branch confirmation step before submission.

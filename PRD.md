@@ -109,7 +109,10 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 | Natappian | NATP | NATP-00001 |
 | Parabba | PARB | PARB-00001 |
 | Roma | ROMA | ROMA-00001 |
+| San Antonio | SANT | SANT-00001 |
+| San Pablo | SPAB | SPAB-00001 |
 | Sisim | SISM | SISM-00001 |
+| Tuguegarao | TPC | TPC-00001 |
 | 1st Tabuk | 1TABK | 1TABK-00001 |
 | 2nd Tabuk | 2TABK | 2TABK-00001 |
 

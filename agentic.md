@@ -20,6 +20,13 @@ Current account roles are **student**, **sfc_officer**, and **system_admin**. Al
 - Admin account creation/listing uses protected `/functions/v1/officer-accounts`; Officer event listing and attendance use `/functions/v1/officer-attendance`.
 - Updated route guards, API types, Pinia auth restoration, registration copy, QR image download, local development endpoints, Supabase function config, and product/backend docs.
 
+## Church roster verification (2026-12-05)
+
+- The registration picker loads active church rows from `/rest/v1/churches` and sorts names alphabetically in the UI.
+- Your latest list has 40 churches. All 40 database rows existed locally, but San Antonio (`SANT`), San Pablo (`SPAB`), and Tuguegarao (`TPC`) were inactive, so registration was hiding them.
+- Reactivated all three in the ignored local DB while preserving their counters; added them to fresh local/Supabase seed data and added migration `20261205000003_restore_requested_churches.sql` to reactivate them in an existing hosted DB without resetting counters.
+- Supabase CLI is not installed, and the connected Supabase account exposes no SFC project (only unrelated inactive projects); apply the new migration to the hosted DB when the correct project is connected.
+
 ## Data and implementation notes
 
 - Existing initial schema keeps `students.approval_status`; auto-issued students are marked `approved` immediately because login and student portal logic rely on that status. `approved_by` is null for self-registration.

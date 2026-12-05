@@ -4,7 +4,7 @@ Supabase/PostgreSQL migrations, Edge Functions, and a localhost-only Node develo
 
 ## Local development
 
-Run `npm run dev` from `sfc_backend/`. The contract server listens at `http://127.0.0.1:54321`, stores data in ignored `.local-dev-db.json`, seeds 37 church branches, and creates the dev-only System Admin `admin@sfc.local` / `Admin12345!`.
+Run `npm run dev` from `sfc_backend/`. The contract server listens at `http://127.0.0.1:54321`, stores data in ignored `.local-dev-db.json`, seeds 40 church branches, and creates the dev-only System Admin `admin@sfc.local` / `Admin12345!`.
 
 The local server does not send email. It prints an email preview containing the newly issued Student ID to its terminal and tells the registrant that this is a local preview. It is not suitable for production.
 
@@ -25,6 +25,7 @@ All three roles share `/signin`. There is no student approval/rejection screen. 
 - `officer-accounts`: System Admin-only list/create endpoint for Officer accounts.
 - `officer-attendance`: Officer-only published event listing and QR/manual check-in endpoint. It validates role/event/student, rejects duplicate attendance, records the checker and method, and writes an audit entry.
 - `20261205000002_officers_and_automatic_student_ids.sql`: converts prior `attendance_staff` profiles, constrains roles, removes broad System Admin RLS policies, scopes published-content reads, and adds service-role-only atomic Student ID/QR issuance.
+- `20261205000003_restore_requested_churches.sql`: reactivates San Antonio (`SANT`), San Pablo (`SPAB`), and Tuguegarao (`TPC`) while preserving any existing ID counters.
 
 The existing schema keeps `approval_status`; self-registered students are marked approved by the trusted issuance RPC, with no administrator review. Student IDs use `{BRANCH_CODE}-{SEQUENCE}` with a minimum five-digit sequence.
 
