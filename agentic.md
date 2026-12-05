@@ -47,4 +47,13 @@ SFC is a Vue 3 + TypeScript + Vite frontend with a Supabase/PostgreSQL backend a
 
 ## Handoff caution
 
-There are uncommitted changes in this worktree, including earlier student dashboard/backend work. Inspect `git status` and the diff before editing; preserve the user's changes. Keep registration fields minimal, branch list database-driven, and student read/write access self-scoped.
+There are uncommitted source, migration, and Markdown changes on development1 for the confirmed church roster. The saved local database is gitignored. Inspect Git status and the diff before editing; preserve these changes. Keep registration fields minimal, branch options database-driven, and student read/write access self-scoped.
+
+
+## Latest update: confirmed church roster
+
+- The user supplied the complete 37-branch roster and codes. The canonical list is recorded in PRD.md and Architecture.md; registration options and Student ID prefixes come from database records.
+- Added idempotent Supabase migration sfc_backend/supabase/migrations/20261205000001_confirmed_church_roster.sql and updated sfc_backend/supabase/seed.sql.
+- Updated the localhost seed in sfc_backend/local-dev-server.mjs and applied the roster to ignored local database sfc_backend/.local-dev-db.json. Existing rows are retained; former placeholder-only branches SPAB, SANT, and TPC are inactive. No student records were present when updated.
+- All listed branches start at sequence 1. The system formats IDs with at least five digits (for example, APPR-00001, although the supplied Aparri example used four digits).
+- The migration is ready for the connected Supabase database; apply it with the project migration workflow before the hosted database reflects the roster.

@@ -16,6 +16,7 @@ sfc_backend/
     migrations/
       20261204000001_initial_auth_and_registration.sql
       20261204000002_student_portal_content.sql
+      20261205000001_confirmed_church_roster.sql
     functions/
       deno.json
       _shared/
@@ -40,7 +41,7 @@ Run the local development server from `sfc_backend/`:
 npm run dev
 ```
 
-It listens on `http://127.0.0.1:54321`, persists state locally in `.local-dev-db.json` (gitignored), seeds the 8 example church branches, and creates one **local-dev-only** System Administrator account (`admin@sfc.local` / `Admin12345!`) for testing registration approvals.
+It listens on `http://127.0.0.1:54321`, persists state locally in `.local-dev-db.json` (gitignored), seeds the 37 confirmed church branches, and creates one **local-dev-only** System Administrator account (`admin@sfc.local` / `Admin12345!`) for testing registration approvals.
 
 > **Important:** `local-dev-server.mjs` is strictly for localhost development before connecting to Supabase. Production uses `sfc_backend/supabase/` (PostgreSQL + RLS + Supabase Auth + Edge Functions).
 

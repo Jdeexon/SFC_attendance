@@ -104,20 +104,51 @@ Important constraints:
 
 Church branches must be database records, **never a hardcoded list or code mapping** in frontend or backend application logic.
 
-Each church record has an administrator-managed name and unique branch code. Examples supplied for initial setup:
+Each church record has an administrator-managed name and unique branch code. The confirmed current roster is:
 
-| Church branch | Example code | Example first Student ID |
+Current confirmed roster (each branch starts at sequence 1; IDs use a five-digit minimum):
+
+| Church branch | Branch code | First Student ID |
 |---|---|---|
-| Alibago | `ALIB` | `ALIB-00001` |
-| Roma | `ROMA` | `ROMA-00001` |
-| San Pablo | `SPAB` | `SPAB-00001` |
-| San Antonio | `SANT` | `SANT-00001` |
-| Liwan | `LIWN` | `LIWN-00001` |
-| Tuguegarao | `TPC` | `TPC-00001` |
-| 1st Lagum | `1LAG` | `1LAG-00001` |
-| 2nd Lagum | `2LAG` | `2LAG-00001` |
+| 1st LPC | 1LAG | 1LAG-00001 |
+| 2nd LPC | 2LAG | 2LAG-00001 |
+| 3rd LPC | 3LAG | 3LAG-00001 |
+| 4th LPC | 4LAG | 4LAG-00001 |
+| 5th LPC | 5LAG | 5LAG-00001 |
+| 6th LPC | 6LAG | 6LAG-00001 |
+| 7th LPC | 7LAG | 7LAG-00001 |
+| 8th LPC | 8LAG | 8LAG-00001 |
+| 9th LPC | 9LAG | 9LAG-00001 |
+| 10th LPC | 10LAG | 10LAG-00001 |
+| 11th LPC | 11LAG | 11LAG-00001 |
+| 12th LPC | 12LAG | 12LAG-00001 |
+| 13th LPC | 13LAG | 13LAG-00001 |
+| 14th LPC | 14LAG | 14LAG-00001 |
+| Alibago | ALIB | ALIB-00001 |
+| Aparri | APPR | APPR-00001 |
+| Bayan | BAYN | BAYN-00001 |
+| Baliuag | BALG | BALG-00001 |
+| Basi | BASI | BASI-00001 |
+| Bugatay | BUGY | BUGY-00001 |
+| Cadaanan | CADA | CADA-00001 |
+| Callao | CALL | CALL-00001 |
+| Capstone | CAPS | CAPS-00001 |
+| Cabasan | CABA | CABA-00001 |
+| Cordova | CORV | CORV-00001 |
+| Cunig | CUNG | CUNG-00001 |
+| Dassun | DASS | DASS-00001 |
+| Iraga | IRGA | IRGA-00001 |
+| Lanna | LANA | LANA-00001 |
+| Lannig | LANN | LANN-00001 |
+| Liwan | LIWN | LIWN-00001 |
+| Natappian | NATP | NATP-00001 |
+| Parabba | PARB | PARB-00001 |
+| Roma | ROMA | ROMA-00001 |
+| Sisim | SISM | SISM-00001 |
+| 1st Tabuk | 1TABK | 1TABK-00001 |
+| 2nd Tabuk | 2TABK | 2TABK-00001 |
 
-These are examples, not a fixed branch catalog. Administrators must be able to add future branches and configure their codes without a code deployment.
+This is the complete roster supplied for the current setup. Branches remain database-managed; administrators can add future branches without a code deployment.
 
 ID allocation requirements:
 1. Registration requires only `Full Name`, `Email`, `Password`, `Church Branch` (loaded from active `churches` records), and a Data Privacy consent checkbox, with an explicit branch confirmation step before submission.
