@@ -12,7 +12,6 @@ const branches = ref<ChurchBranch[]>([])
 const loadingBranches = ref(true)
 const submitting = ref(false)
 const showPassword = ref(false)
-const branchConfirmationOpen = ref(false)
 const branchConfirmed = ref(false)
 const branchSearch = ref('')
 const branchOptionsOpen = ref(false)
@@ -72,12 +71,6 @@ function chooseHighlightedBranch(event: KeyboardEvent) {
   event.preventDefault()
   const branch = filteredBranches.value[highlightedBranchIndex.value]
   if (branch) chooseBranch(branch)
-}
-
-function confirmBranch() {
-  if (!selectedBranch.value) return
-  branchConfirmed.value = true
-  branchConfirmationOpen.value = false
 }
 
 async function submitRegistration() {
@@ -217,8 +210,10 @@ async function submitRegistration() {
                 </li>
               </ul>
             </div>
-            <button v-if="selectedBranch && !branchConfirmed" type="button" class="mt-2 text-xs font-semibold text-[#9F7C30] underline underline-offset-4" @click="branchConfirmationOpen = true">Confirm {{ selectedBranch.name }} as my branch</button>
-            <p v-else-if="branchConfirmed && selectedBranch" class="mt-2 text-xs font-semibold text-[#287A55]">{{ selectedBranch.name }} confirmed</p>
+            <label v-if="selectedBranch" class="mt-3 flex items-start gap-3 text-sm leading-relaxed text-[#3A465E]">
+              <input v-model="branchConfirmed" type="checkbox" class="mt-1 h-4 w-4 shrink-0 accent-[#0B162C]" />
+              <span>I confirm that <strong>{{ selectedBranch.name }}</strong> is my church.</span>
+            </label>
           </div>
           <details class="rounded-lg border border-[#E7DECB] bg-[#FAF7F0] px-4 py-3 text-sm text-[#3A465E]">
             <summary class="cursor-pointer font-semibold text-[#0B162C]">Data Privacy Notice</summary>
@@ -245,15 +240,5 @@ async function submitRegistration() {
       </div>
     </section>
 
-    <div v-if="branchConfirmationOpen && selectedBranch" class="fixed inset-0 z-50 flex items-center justify-center bg-[#070F1F]/65 p-5" @click.self="branchConfirmationOpen = false">
-      <section role="dialog" aria-modal="true" aria-labelledby="branch-confirm-title" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-        <h2 id="branch-confirm-title" class="font-serif text-2xl font-semibold">Confirm your branch</h2>
-        <p class="mt-3 text-sm leading-relaxed text-[#3A465E]">Your registration will be linked to <strong>{{ selectedBranch.name }}</strong>. Is this the correct church?</p>
-        <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button type="button" class="min-h-10 rounded-lg border border-[#E7DECB] px-4 text-sm font-semibold" @click="branchConfirmationOpen = false">Go back</button>
-          <button type="button" class="min-h-10 rounded-lg bg-[#0B162C] px-4 text-sm font-semibold text-white" @click="confirmBranch">Yes, confirm branch</button>
-        </div>
-      </section>
-    </div>
   </main>
 </template>

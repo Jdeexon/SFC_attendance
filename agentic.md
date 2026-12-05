@@ -64,3 +64,5 @@ There are uncommitted source, migration, and Markdown changes on development1 fo
 - Registration now uses a searchable combobox; options are alphabetically sorted by church name and show names only.
 - Selecting a branch still stores its database ID and uses its branch code internally for approval and Student ID generation. The registration confirmation UI does not display the code.
 - Keyboard support: Arrow keys move through results, Enter selects, and Escape closes the list.
+
+- Church confirmation is an inline checkbox shown after a branch is selected; changing the search selection clears the check.
