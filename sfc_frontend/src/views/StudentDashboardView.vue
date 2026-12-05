@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
+import axios from 'axios'
 import { useRouter } from 'vue-router'
 import {
   Bell,
@@ -25,6 +26,8 @@ const router = useRouter()
 
 const activeTab = ref<StudentDashboardTab>('qr')
 const qrContainerRef = ref<HTMLElement | null>(null)
+const isSavingProfile = ref(false)
+const profileError = ref<string | null>(null)
 
 const profileForm = reactive<StudentOptionalDetails>({
   phoneNumber: store.studentProfile.phoneNumber,
@@ -73,8 +76,18 @@ function handleDownloadQr() {
   store.showToast('Downloaded your SFC QR code.')
 }
 
-function handleSaveProfile() {
-  store.updateOptionalProfile({ ...profileForm })
+async function handleSaveProfile() {
+  isSavingProfile.value = true
+  profileError.value = null
+  try {
+    await store.updateOptionalProfile({ ...profileForm })
+  } catch (error) {
+    profileError.value = axios.isAxiosError(error) && typeof error.response?.data?.error === 'string'
+      ? error.response.data.error
+      : 'Your profile could not be saved. Check your connection and try again.'
+  } finally {
+    isSavingProfile.value = false
+  }
 }
 </script>
 
@@ -224,7 +237,7 @@ function handleSaveProfile() {
           </p>
         </div>
 
-        <div class="grid gap-4">
+        <div v-if="store.upcomingEvents.length" class="grid gap-4">
           <article
             v-for="event in store.upcomingEvents"
             :key="event.id"
@@ -251,6 +264,11 @@ function handleSaveProfile() {
             </p>
           </article>
         </div>
+        <div v-else class="rounded-xl border border-dashed border-[#E7DECB] bg-[#FAF7F0] p-7 text-center">
+          <CalendarDays class="mx-auto h-7 w-7 text-[#9F7C30]" aria-hidden="true" />
+          <h2 class="mt-3 font-serif text-lg font-semibold">No upcoming events</h2>
+          <p class="mt-1 text-sm text-[#647087]">New SFC gatherings will appear here when they are published.</p>
+        </div>
 
         <!-- Announcements inside Events tab so bottom navbar stays clean -->
         <div class="space-y-4 border-t border-[#E7DECB] pt-6">
@@ -261,7 +279,7 @@ function handleSaveProfile() {
             </h2>
           </div>
 
-          <div class="space-y-3">
+          <div v-if="store.announcements.length" class="space-y-3">
             <article
               v-for="item in store.announcements"
               :key="item.id"
@@ -276,6 +294,7 @@ function handleSaveProfile() {
               </p>
             </article>
           </div>
+          <p v-else class="rounded-xl bg-[#FAF7F0] p-4 text-sm text-[#647087]">There are no published announcements right now.</p>
         </div>
       </section>
 
@@ -302,10 +321,10 @@ function handleSaveProfile() {
           </div>
           <div class="rounded-xl border border-[#E7DECB] bg-white p-5">
             <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-[#647087]">
-              Attendance Rate
+              Most Recent Check-in
             </p>
             <p class="mt-2 font-serif text-3xl font-semibold text-[#0B162C]">
-              {{ store.studentProfile.attendanceRate }}%
+              {{ store.studentProfile.recentRecords[0]?.date ?? '—' }}
             </p>
           </div>
         </div>
@@ -514,12 +533,14 @@ function handleSaveProfile() {
           <div class="flex justify-end">
             <button
               type="submit"
+              :disabled="isSavingProfile"
               class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-[#0B162C] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.15em] text-[#FAF7F0] transition-colors hover:bg-[#112240]"
             >
               <Save class="h-4 w-4 text-[#E4C982]" aria-hidden="true" />
-              <span>Save Profile</span>
+              <span>{{ isSavingProfile ? 'Saving…' : 'Save Profile' }}</span>
             </button>
           </div>
+          <p v-if="profileError" role="alert" class="text-sm font-medium text-[#B54747]">{{ profileError }}</p>
         </form>
       </section>
     </main>

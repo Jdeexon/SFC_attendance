@@ -624,6 +624,35 @@ async function handleStudentPortal(req, res) {
     return sendJson(res, req, 403, { error: 'Student account is not approved.' });
   }
 
+  if (req.method === 'PATCH') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      return sendJson(res, req, 400, { error: 'Invalid JSON body.' });
+    }
+    const allowed = {
+      phoneNumber: 'phone_number',
+      birthdate: 'birthdate',
+      schoolName: 'school_name',
+      yearLevel: 'year_level',
+      emergencyContactName: 'emergency_contact_name',
+      emergencyContactPhone: 'emergency_contact_phone',
+      lifeVerse: 'life_verse',
+    };
+    for (const [apiField, dbField] of Object.entries(allowed)) {
+      if (body[apiField] === undefined) continue;
+      if (body[apiField] !== null && typeof body[apiField] !== 'string') {
+        return sendJson(res, req, 400, { error: `Invalid value for ${apiField}.` });
+      }
+      const value = typeof body[apiField] === 'string' ? body[apiField].trim() : null;
+      if (value && value.length > 500) return sendJson(res, req, 400, { error: `${apiField} is too long.` });
+      student[dbField] = value || null;
+    }
+    student.updated_at = new Date().toISOString();
+    saveDb(db);
+  }
+
   const church = db.churches.find((c) => c.id === student.church_id);
   const activeQr = db.qr_credentials.find(
     (q) => q.student_id === student.id && q.status === 'active',
@@ -692,7 +721,7 @@ export async function handleLocalDevRequest(req, res) {
     if (req.method === 'GET' && pathname === '/functions/v1/admin-registrations') {
       return await handleAdminRegistrations(req, res);
     }
-    if (req.method === 'GET' && pathname === '/functions/v1/student-portal') {
+    if ((req.method === 'GET' || req.method === 'PATCH') && pathname === '/functions/v1/student-portal') {
       return await handleStudentPortal(req, res);
     }
 

@@ -1,14 +1,17 @@
 import axios from 'axios'
 import type {
   AnnouncementItem,
+  ChurchBranch,
   LoginPayload,
+  RegisterStudentPayload,
+  StudentRegistration,
+  StudentOptionalDetails,
   StudentProfile,
   UpcomingEvent,
 } from '@/types/sfc'
 
 /**
- * HTTP client configured for localhost dev server (http://127.0.0.1:54321)
- * and future Supabase Edge Functions / REST endpoints.
+ * HTTP client for the localhost contract server or Supabase REST/Edge Functions.
  */
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:54321',
@@ -16,6 +19,9 @@ export const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    ...(import.meta.env.VITE_SUPABASE_ANON_KEY
+      ? { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY }
+      : {}),
   },
 })
 
@@ -151,10 +157,66 @@ interface BackendPortalResponse {
     church: { id: string; name: string; branch_code: string } | null
   }
   qrToken: string | null
+  upcomingEvents?: UpcomingEvent[]
+  announcements?: AnnouncementItem[]
+  attendanceHistory?: StudentProfile['recentRecords']
 }
 
 export const sfcApi = {
-  async loginStudent(payload: LoginPayload): Promise<{ profile: StudentProfile; token: string }> {
+  async loginAdmin(payload: LoginPayload): Promise<{ fullName: string; registrations: StudentRegistration[] }> {
+    const { data } = await apiClient.post<{
+      access_token?: string
+      session?: { access_token: string }
+      profile?: { fullName?: string; role?: string }
+      user?: { user_metadata?: { full_name?: string }; email?: string }
+    }>('/auth/v1/token?grant_type=password', {
+      email: payload.identifier.trim().toLowerCase(),
+      password: payload.password,
+    })
+    const token = data.access_token ?? data.session?.access_token
+    if (!token) throw new Error('Login response did not contain an access token.')
+    localStorage.setItem('sfc_access_token', token)
+    try {
+      const registrations = await sfcApi.getAdminRegistrations()
+      return {
+        fullName: data.profile?.fullName ?? data.user?.user_metadata?.full_name ?? data.user?.email ?? payload.identifier,
+        registrations,
+      }
+    } catch (error) {
+      localStorage.removeItem('sfc_access_token')
+      throw error
+    }
+  },
+
+  async getAdminRegistrations(): Promise<StudentRegistration[]> {
+    const { data } = await apiClient.get<{ registrations: StudentRegistration[] }>('/functions/v1/admin-registrations')
+    return data.registrations
+  },
+
+  async decideStudentRegistration(studentId: string, decision: 'approve' | 'reject'): Promise<void> {
+    await apiClient.post('/functions/v1/approve-student', { studentId, decision })
+  },
+
+  async getActiveChurches(): Promise<ChurchBranch[]> {
+    const { data } = await apiClient.get<ChurchBranch[]>('/rest/v1/churches', {
+      params: { select: 'id,name,branch_code', is_active: 'eq.true', order: 'name.asc' },
+    })
+    return data
+  },
+
+  async registerStudent(payload: RegisterStudentPayload): Promise<{ message: string }> {
+    const { data } = await apiClient.post<{ message?: string }>('/functions/v1/register-student', payload)
+    return {
+      message: data.message ?? 'Your registration was submitted for review.',
+    }
+  },
+
+  async loginStudent(payload: LoginPayload): Promise<{
+    profile: StudentProfile
+    token: string
+    events: UpcomingEvent[]
+    announcements: AnnouncementItem[]
+  }> {
     const studentId = payload.identifier.trim().toUpperCase()
     const { data: loginData } = await apiClient.post<BackendLoginResponse>(
       '/functions/v1/login-student',
@@ -165,45 +227,69 @@ export const sfcApi = {
     )
 
     const token = loginData.session.access_token
-    localStorage.setItem('sfc_access_token', token)
-
     const { data: portalData } = await apiClient.get<BackendPortalResponse>(
       '/functions/v1/student-portal',
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      },
+      { headers: { Authorization: `Bearer ${token}` } },
     )
-
-    const churchName = portalData.student.church?.name ?? 'SFC Member Church'
-    const branchCode = portalData.student.church?.branch_code ?? ''
+    localStorage.setItem('sfc_access_token', token)
 
     return {
       token,
-      profile: {
-        studentId: portalData.student.studentNumber,
-        fullName: portalData.profile.fullName,
-        churchName,
-        branchCode,
-        approvalStatus: portalData.student.approvalStatus,
-        fellowshipGroup: `${churchName} Branch`,
-        memberSince: portalData.student.approvedAt
-          ? new Date(portalData.student.approvedAt).toLocaleDateString('en-US', {
-              month: 'long',
-              year: 'numeric',
-            })
-          : 'Recently Approved',
-        qrToken: portalData.qrToken ?? '',
-        attendanceRate: 0,
-        gatheringsAttended: 0,
-        phoneNumber: portalData.student.phoneNumber ?? '',
-        birthdate: portalData.student.birthdate ?? '',
-        schoolName: portalData.student.schoolName ?? '',
-        yearLevel: portalData.student.yearLevel ?? '',
-        emergencyContactName: portalData.student.emergencyContactName ?? '',
-        emergencyContactPhone: portalData.student.emergencyContactPhone ?? '',
-        lifeVerse: portalData.student.lifeVerse ?? '',
-        recentRecords: [],
-      },
+      profile: mapStudentPortal(portalData),
+      events: portalData.upcomingEvents ?? [],
+      announcements: portalData.announcements ?? [],
     }
   },
+
+  async getStudentPortal(): Promise<{ profile: StudentProfile; events: UpcomingEvent[]; announcements: AnnouncementItem[] }> {
+    const { data } = await apiClient.get<BackendPortalResponse>('/functions/v1/student-portal')
+    return {
+      profile: mapStudentPortal(data),
+      events: data.upcomingEvents ?? [],
+      announcements: data.announcements ?? [],
+    }
+  },
+
+  async updateStudentProfile(details: StudentOptionalDetails): Promise<void> {
+    await apiClient.patch('/functions/v1/student-portal', {
+      phoneNumber: details.phoneNumber,
+      birthdate: details.birthdate || null,
+      schoolName: details.schoolName,
+      yearLevel: details.yearLevel,
+      emergencyContactName: details.emergencyContactName,
+      emergencyContactPhone: details.emergencyContactPhone,
+      lifeVerse: details.lifeVerse,
+    })
+  },
+}
+
+function mapStudentPortal(portalData: BackendPortalResponse): StudentProfile {
+  const churchName = portalData.student.church?.name ?? 'SFC Member Church'
+  const branchCode = portalData.student.church?.branch_code ?? ''
+
+  return {
+    studentId: portalData.student.studentNumber,
+    fullName: portalData.profile.fullName,
+    churchName,
+    branchCode,
+    approvalStatus: portalData.student.approvalStatus,
+    fellowshipGroup: `${churchName} Branch`,
+    memberSince: portalData.student.approvedAt
+      ? new Date(portalData.student.approvedAt).toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        })
+      : 'Recently Approved',
+    qrToken: portalData.qrToken ?? '',
+    attendanceRate: 0,
+    phoneNumber: portalData.student.phoneNumber ?? '',
+    birthdate: portalData.student.birthdate ?? '',
+    schoolName: portalData.student.schoolName ?? '',
+    yearLevel: portalData.student.yearLevel ?? '',
+    emergencyContactName: portalData.student.emergencyContactName ?? '',
+    emergencyContactPhone: portalData.student.emergencyContactPhone ?? '',
+    lifeVerse: portalData.student.lifeVerse ?? '',
+    recentRecords: portalData.attendanceHistory ?? [],
+    gatheringsAttended: (portalData.attendanceHistory ?? []).length,
+  }
 }

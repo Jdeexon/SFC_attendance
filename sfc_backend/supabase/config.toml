@@ -36,3 +36,9 @@ verify_jwt = false
 
 [functions.approve-student]
 verify_jwt = true
+
+[functions.student-portal]
+verify_jwt = true
+
+[functions.admin-registrations]
+verify_jwt = true

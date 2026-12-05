@@ -78,3 +78,29 @@ export interface LoginPayload {
   password: string
   rememberMe: boolean
 }
+
+export interface ChurchBranch {
+  id: string
+  name: string
+  branch_code: string
+}
+
+export interface RegisterStudentPayload {
+  fullName: string
+  email: string
+  password: string
+  churchId: string
+  branchConfirmed: boolean
+  privacyConsent: boolean
+}
+
+export interface StudentRegistration {
+  id: string
+  fullName: string
+  email?: string
+  studentNumber: string | null
+  approvalStatus: 'pending' | 'approved' | 'rejected'
+  church: { name: string; branch_code: string } | null
+  createdAt: string
+  approvedAt: string | null
+}

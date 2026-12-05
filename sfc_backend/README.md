@@ -15,6 +15,7 @@ sfc_backend/
     seed.sql
     migrations/
       20261204000001_initial_auth_and_registration.sql
+      20261204000002_student_portal_content.sql
     functions/
       deno.json
       _shared/
@@ -26,6 +27,8 @@ sfc_backend/
       login-student/
         index.ts
       approve-student/
+        index.ts
+      student-portal/
         index.ts
 ```
 
@@ -41,7 +44,7 @@ It listens on `http://127.0.0.1:54321`, persists state locally in `.local-dev-db
 
 > **Important:** `local-dev-server.mjs` is strictly for localhost development before connecting to Supabase. Production uses `sfc_backend/supabase/` (PostgreSQL + RLS + Supabase Auth + Edge Functions).
 
-## Phase 1 Coverage (Registration & Login)
+## Current Coverage (Registration, Login & Student Portal)
 
 1. **`20261204000001_initial_auth_and_registration.sql`**
    - Creates `churches`, `profiles`, `students`, `qr_credentials`, and `audit_logs`.
@@ -59,6 +62,15 @@ It listens on `http://127.0.0.1:54321`, persists state locally in `.local-dev-db
 4. **`approve-student`** (`POST /functions/v1/approve-student`)
    - Requires an active `system_admin` JWT.
    - Approves or rejects a pending student registration; on approval, generates an opaque random QR token, hashes + encrypts it, calls `approve_student_and_issue_qr`, and emails the assigned Student ID via Resend (when `RESEND_API_KEY` is configured).
+5. **`admin-registrations`** (`GET /functions/v1/admin-registrations`)
+   - Requires an active System Administrator session and returns only pending student registrations for the admin review screen.
+6. **`20261204000002_student_portal_content.sql`**
+   - Adds events, announcements, and attendance records with student-scoped attendance reads and published-content policies.
+7. **`student-portal`** (`GET/PATCH /functions/v1/student-portal`)
+   - Returns only the authenticated student's identity, active QR credential, published events and announcements, and own attendance history.
+   - Saves only optional profile fields for the authenticated approved student. The local development server supports the same profile update contract.
+
+Event/announcement management and the staff attendance check-in workflow are not implemented yet; the student portal shows honest empty states until records are published/recorded.
 
 ## Required Edge Function Secrets
 

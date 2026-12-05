@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { LogIn, Menu, X } from 'lucide-vue-next'
+import { LogIn, Menu, UserPlus, X } from 'lucide-vue-next'
 import SfcEmblem from './SfcEmblem.vue'
 import { useSfcStore } from '@/stores/sfcStore'
 
@@ -102,8 +102,15 @@ onUnmounted(() => {
         </RouterLink>
       </nav>
 
-      <!-- Desktop Sign In Button -->
-      <div class="hidden items-center lg:flex">
+      <!-- Desktop Member Actions -->
+      <div class="hidden items-center gap-4 lg:flex">
+        <RouterLink
+          :to="{ name: 'register' }"
+          class="text-xs font-bold uppercase tracking-[0.14em] transition-colors"
+          :class="useSolidHeader ? 'text-[#9F7C30] hover:text-[#0B162C]' : 'text-[#E4C982] hover:text-white'"
+        >
+          Register
+        </RouterLink>
         <RouterLink
           :to="{ name: 'signin' }"
           class="inline-flex items-center gap-2 border px-4.5 py-2.5 text-xs font-bold uppercase tracking-[0.16em] transition-all duration-200"
@@ -156,6 +163,14 @@ onUnmounted(() => {
             {{ item.label }}
           </RouterLink>
           <div class="pt-2">
+            <RouterLink
+              :to="{ name: 'register' }"
+              @click="closeMobileMenu"
+              class="mb-3 inline-flex min-h-11 w-full items-center justify-center gap-2 border border-[#C8A24E] px-5 py-3 text-xs font-bold uppercase tracking-[0.16em] text-[#0B162C]"
+            >
+              <UserPlus class="h-4 w-4" />
+              <span>Register</span>
+            </RouterLink>
             <RouterLink
               :to="{ name: 'signin' }"
               @click="closeMobileMenu"

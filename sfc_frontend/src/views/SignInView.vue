@@ -31,7 +31,7 @@ async function handleSignIn() {
   forgotNotice.value = false
 
   if (!form.identifier.trim()) {
-    formError.value = 'Please enter your Student ID.'
+    formError.value = 'Enter your Student ID or administrator email.'
     return
   }
   if (!form.password.trim()) {
@@ -40,12 +40,12 @@ async function handleSignIn() {
   }
 
   try {
-    await store.loginStudent({
+    await store.login({
       identifier: form.identifier,
       password: form.password,
       rememberMe: form.rememberMe,
     })
-    await router.push({ name: 'student-dashboard' })
+    await router.push({ name: store.accountRole === 'system_admin' ? 'admin-dashboard' : 'student-dashboard' })
   } catch (err) {
     if (axios.isAxiosError(err)) {
       const apiError = err.response?.data?.error
@@ -150,14 +150,14 @@ function handleForgotPassword() {
                 for="login-identifier"
                 class="block text-xs font-bold uppercase tracking-[0.16em] text-[#0B162C]"
               >
-                Student ID
+                Student ID or admin email
               </label>
               <input
                 id="login-identifier"
                 v-model="form.identifier"
                 type="text"
                 autocomplete="username"
-                placeholder="e.g. TPC-00001 or ALIB-00001"
+                placeholder="Student ID or admin@sfc.local"
                 class="mt-2 w-full border border-[#E7DECB] bg-white px-4 py-3.5 text-sm text-[#0B162C] placeholder:text-[#647087]/60 focus:border-[#C8A24E] focus:outline-none"
               />
             </div>
@@ -244,6 +244,12 @@ function handleForgotPassword() {
               </button>
             </div>
           </form>
+          <p class="mt-5 text-center text-sm text-[#647087]">
+            New to SFC?
+            <RouterLink :to="{ name: 'register' }" class="font-semibold text-[#9F7C30] underline underline-offset-2">
+              Create an account
+            </RouterLink>
+          </p>
         </div>
       </div>
 

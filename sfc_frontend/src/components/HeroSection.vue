@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownRight, ArrowRight, BookOpen, Church, Heart, LogIn } from 'lucide-vue-next'
+import { ArrowDownRight, ArrowRight, BookOpen, Church, Heart, LogIn, UserPlus } from 'lucide-vue-next'
 
 const highlights = [
   { icon: Church, label: 'Church centered' },
@@ -53,6 +53,13 @@ const highlights = [
           >
             <LogIn class="h-4 w-4" />
             <span>Member sign in</span>
+          </RouterLink>
+          <RouterLink
+            :to="{ name: 'register' }"
+            class="inline-flex min-h-12 items-center gap-2 rounded-full border border-[#E4C982]/60 px-6 py-3 text-sm font-semibold text-[#E4C982] transition duration-300 hover:bg-[#E4C982] hover:text-[#0B162C] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E4C982]"
+          >
+            <UserPlus class="h-4 w-4" />
+            <span>Register</span>
           </RouterLink>
         </div>
 

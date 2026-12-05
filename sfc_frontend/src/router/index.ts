@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import SignInView from '@/views/SignInView.vue'
+import RegisterView from '@/views/RegisterView.vue'
 import StudentDashboardView from '@/views/StudentDashboardView.vue'
+import AdminDashboardView from '@/views/AdminDashboardView.vue'
 import { useSfcStore } from '@/stores/sfcStore'
 
 const router = createRouter({
@@ -24,6 +26,12 @@ const router = createRouter({
       },
     },
     {
+      path: '/register',
+      name: 'register',
+      component: RegisterView,
+      meta: { title: 'Student Registration — Students for Christ (SFC)' },
+    },
+    {
       path: '/login',
       redirect: '/signin',
     },
@@ -35,6 +43,12 @@ const router = createRouter({
         title: 'Student Dashboard — Students for Christ (SFC)',
         requiresStudentAuth: true,
       },
+    },
+    {
+      path: '/admin',
+      name: 'admin-dashboard',
+      component: AdminDashboardView,
+      meta: { title: 'Admin Dashboard — Students for Christ (SFC)', requiresSystemAdmin: true },
     },
   ],
   scrollBehavior(to, _from, savedPosition) {
@@ -52,13 +66,19 @@ const router = createRouter({
   },
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const store = useSfcStore()
-  if (to.meta.requiresStudentAuth && !store.isAuthenticated) {
+  if (localStorage.getItem('sfc_access_token') && !store.isAuthenticated) {
+    await store.restoreSession()
+  }
+  if (to.meta.requiresStudentAuth && (!store.isAuthenticated || store.accountRole !== 'student')) {
+    return { name: 'signin' }
+  }
+  if (to.meta.requiresSystemAdmin && (!store.isAuthenticated || store.accountRole !== 'system_admin')) {
     return { name: 'signin' }
   }
   if (to.name === 'signin' && store.isAuthenticated) {
-    return { name: 'student-dashboard' }
+    return { name: store.accountRole === 'system_admin' ? 'admin-dashboard' : 'student-dashboard' }
   }
   return true
 })
