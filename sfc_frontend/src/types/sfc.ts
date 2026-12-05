@@ -73,9 +73,9 @@ export interface StudentProfile extends StudentOptionalDetails {
   recentRecords: AttendanceEntry[]
 }
 
-export type AccountRole = 'student' | 'attendance_staff' | 'system_admin'
+export type AccountRole = 'student' | 'sfc_officer' | 'system_admin'
 
-export interface StaffAccount {
+export interface OfficerAccount {
   id: string
   fullName: string
   email: string
@@ -104,13 +104,16 @@ export interface RegisterStudentPayload {
   privacyConsent: boolean
 }
 
-export interface StudentRegistration {
+export interface OfficerEvent {
   id: string
-  fullName: string
-  email?: string
-  studentNumber: string | null
-  approvalStatus: 'pending' | 'approved' | 'rejected'
-  church: { name: string; branch_code: string } | null
-  createdAt: string
-  approvedAt: string | null
+  title: string
+  startsAt: string
+  location: string | null
+}
+
+export interface OfficerCheckInResult {
+  status: 'present' | 'already_present'
+  student: { fullName: string; studentNumber: string; churchName: string }
+  eventTitle: string
+  checkedInAt: string
 }

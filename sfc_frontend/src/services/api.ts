@@ -5,10 +5,11 @@ import type {
   ChurchBranch,
   LoginPayload,
   RegisterStudentPayload,
-  StudentRegistration,
   StudentOptionalDetails,
   StudentProfile,
-  StaffAccount,
+  OfficerAccount,
+  OfficerEvent,
+  OfficerCheckInResult,
   UpcomingEvent,
 } from '@/types/sfc'
 
@@ -177,8 +178,7 @@ export const sfcApi = {
   async loginEmailAccount(payload: LoginPayload): Promise<{
     fullName: string
     role: Exclude<AccountRole, 'student'>
-    registrations: StudentRegistration[]
-    staffAccounts: StaffAccount[]
+    officerAccounts: OfficerAccount[]
   }> {
     const { data } = await apiClient.post<{
       access_token?: string
@@ -195,24 +195,17 @@ export const sfcApi = {
       if (accountData.profile.role === 'student') {
         throw new Error('Students must sign in using their Student ID.')
       }
-      if (accountData.profile.role !== 'system_admin' && accountData.profile.role !== 'attendance_staff') {
+      if (accountData.profile.role !== 'system_admin' && accountData.profile.role !== 'sfc_officer') {
         throw new Error('This account cannot access the SFC portal.')
       }
-      let registrations: StudentRegistration[] = []
-      let staffAccounts: StaffAccount[] = []
+      let officerAccounts: OfficerAccount[] = []
       if (accountData.profile.role === 'system_admin') {
-        const adminData = await Promise.all([
-          sfcApi.getAdminRegistrations(),
-          sfcApi.getStaffAccounts(),
-        ])
-        registrations = adminData[0]
-        staffAccounts = adminData[1]
+        officerAccounts = await sfcApi.getOfficerAccounts()
       }
       return {
         fullName: accountData.profile.fullName,
         role: accountData.profile.role,
-        registrations,
-        staffAccounts,
+        officerAccounts,
       }
     } catch (error) {
       localStorage.removeItem('sfc_access_token')
@@ -225,22 +218,23 @@ export const sfcApi = {
     return data
   },
 
-  async getAdminRegistrations(): Promise<StudentRegistration[]> {
-    const { data } = await apiClient.get<{ registrations: StudentRegistration[] }>('/functions/v1/admin-registrations')
-    return data.registrations
+  async getOfficerAccounts(): Promise<OfficerAccount[]> {
+    const { data } = await apiClient.get<{ officerAccounts: OfficerAccount[] }>('/functions/v1/officer-accounts')
+    return data.officerAccounts
   },
 
-  async getStaffAccounts(): Promise<StaffAccount[]> {
-    const { data } = await apiClient.get<{ staffAccounts: StaffAccount[] }>('/functions/v1/staff-accounts')
-    return data.staffAccounts
+  async createOfficerAccount(payload: { fullName: string; email: string; password: string }): Promise<void> {
+    await apiClient.post('/functions/v1/officer-accounts', payload)
   },
 
-  async createStaffAccount(payload: { fullName: string; email: string; password: string }): Promise<void> {
-    await apiClient.post('/functions/v1/staff-accounts', payload)
+  async getOfficerEvents(): Promise<OfficerEvent[]> {
+    const { data } = await apiClient.get<{ events: OfficerEvent[] }>('/functions/v1/officer-attendance')
+    return data.events
   },
 
-  async decideStudentRegistration(studentId: string, decision: 'approve' | 'reject'): Promise<void> {
-    await apiClient.post('/functions/v1/approve-student', { studentId, decision })
+  async recordOfficerAttendance(payload: { eventId: string; method: 'qr' | 'manual'; qrToken?: string; studentNumber?: string }): Promise<OfficerCheckInResult> {
+    const { data } = await apiClient.post<OfficerCheckInResult>('/functions/v1/officer-attendance', payload)
+    return data
   },
 
   async getActiveChurches(): Promise<ChurchBranch[]> {
@@ -253,7 +247,7 @@ export const sfcApi = {
   async registerStudent(payload: RegisterStudentPayload): Promise<{ message: string }> {
     const { data } = await apiClient.post<{ message?: string }>('/functions/v1/register-student', payload)
     return {
-      message: data.message ?? 'Your registration was submitted for review.',
+      message: data.message ?? 'Your Student ID was sent to your email address.',
     }
   },
 

@@ -4,7 +4,7 @@ import SignInView from '@/views/SignInView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import StudentDashboardView from '@/views/StudentDashboardView.vue'
 import AdminDashboardView from '@/views/AdminDashboardView.vue'
-import StaffDashboardView from '@/views/StaffDashboardView.vue'
+import OfficerDashboardView from '@/views/OfficerDashboardView.vue'
 import { useSfcStore } from '@/stores/sfcStore'
 
 const router = createRouter({
@@ -46,10 +46,10 @@ const router = createRouter({
       },
     },
     {
-      path: '/staff',
-      name: 'staff-dashboard',
-      component: StaffDashboardView,
-      meta: { title: 'Staff Portal — Students for Christ (SFC)', requiresAttendanceStaff: true },
+      path: '/officer',
+      name: 'officer-dashboard',
+      component: OfficerDashboardView,
+      meta: { title: 'SFC Officer — Students for Christ (SFC)', requiresSfcOfficer: true },
     },
     {
       path: '/admin',
@@ -84,12 +84,12 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresSystemAdmin && (!store.isAuthenticated || store.accountRole !== 'system_admin')) {
     return { name: 'signin' }
   }
-  if (to.meta.requiresAttendanceStaff && (!store.isAuthenticated || store.accountRole !== 'attendance_staff')) {
+  if (to.meta.requiresSfcOfficer && (!store.isAuthenticated || store.accountRole !== 'sfc_officer')) {
     return { name: 'signin' }
   }
   if (to.name === 'signin' && store.isAuthenticated) {
     if (store.accountRole === 'system_admin') return { name: 'admin-dashboard' }
-    if (store.accountRole === 'attendance_staff') return { name: 'staff-dashboard' }
+    if (store.accountRole === 'sfc_officer') return { name: 'officer-dashboard' }
     return { name: 'student-dashboard' }
   }
   return true

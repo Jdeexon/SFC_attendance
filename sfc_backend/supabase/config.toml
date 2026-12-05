@@ -34,11 +34,14 @@ verify_jwt = false
 [functions.login-student]
 verify_jwt = false
 
-[functions.approve-student]
-verify_jwt = true
-
 [functions.student-portal]
 verify_jwt = true
 
-[functions.admin-registrations]
+[functions.account-session]
+verify_jwt = true
+
+[functions.officer-accounts]
+verify_jwt = true
+
+[functions.officer-attendance]
 verify_jwt = true

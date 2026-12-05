@@ -5,7 +5,9 @@
 
 ## 1. Purpose and identity
 
-Design a welcoming, trustworthy, Christ-centered experience for **Students for Christ (SFC)**. The product includes a public information website and secure tools for students, attendance staff, and administrators. SFC is a Christian student organization/community, not a campus youth ministry.
+Design a welcoming, trustworthy, Christ-centered experience for **Students for Christ (SFC)**. The product includes a public information website and secure tools for students, SFC Officers, and System Admins. SFC is a Christian student organization/community, not a campus youth ministry.
+
+> **Current role boundary (2026-12-05):** Student registration immediately issues and emails the Student ID without admin approval. System Admin can only create/view SFC Officer accounts. Officer has exactly two bottom-bar menus: QR Scan and Manual Attendance. Both use published events. These current permissions supersede older screen directions below.
 
 **Three-fold motto**
 - Church Centered Life — fellowship, serving the church, and living faith in community.
@@ -20,7 +22,7 @@ Design a welcoming, trustworthy, Christ-centered experience for **Students for C
 2. Use warm, authentic visuals and generous whitespace.
 3. Express faith meaningfully, not through ornamental clutter.
 4. Reuse design tokens and components consistently.
-5. Design mobile-first for student and staff workflows.
+5. Design mobile-first for student and SFC Officer workflows.
 6. Meet accessibility basics: contrast, keyboard access, visible focus, labels, and semantic structure.
 7. Make administrative data easy to scan, search, filter, and act on.
 
@@ -87,9 +89,9 @@ Hero:
 The current photography in `public/images/`, vision/mission/motto copy, and church location address are temporary placeholders and may be updated anytime once SFC finalizes official wording, approved photography, and location details. Never imply temporary stock/placeholder imagery depicts actual SFC members.
 
 ### Registration & Student dashboard
-- Use one shared sign-in page: students enter Student ID, while Attendance Staff and System Administrators enter email; the authenticated role controls the destination.
-- Registration collects only Full Name, Email, Password, Church Branch (with an explicit confirmation dialog/step for the chosen branch), and Privacy Notice consent; pending accounts await System Administrator approval.
-- Students sign in using their assigned Student ID (`BRANCHCODE-00001`) and password (delivered via email upon approval), then redirect to their dedicated Student Dashboard (`/student`).
+- Use one shared sign-in page: students enter Student ID, while SFC Officers and System Admins enter email; the authenticated role controls the destination.
+- Registration collects Full Name, valid Email, Password, Church Branch (with explicit confirmation checkbox), and Privacy Notice consent. Issue the Student ID and QR immediately through the trusted backend, then email the ID; there is no student approval queue.
+- Students sign in using their emailed Student ID (`BRANCHCODE-00001`) and password, then redirect to their dedicated Student Dashboard (`/student`).
 - **Student Dashboard Navigation:** Fixed **horizontal bottom navigation bar** with four concise items:
   - **My QR** — Permanent QR pass, Student ID, branch badge, and QR download.
   - **Events** — Upcoming SFC events and published community announcements.
@@ -97,17 +99,17 @@ The current photography in `public/images/`, vision/mission/motto copy, and chur
   - **Profile** — Read-only identity fields visually distinct from editable optional profile fields.
 - Never show another student's private data, and leave bottom safe-area padding so content and toasts never hide behind the bottom bar.
 
-### Staff attendance PWA
-- Prioritize assigned-event context, a large camera preview, start/stop controls, and a visible manual Student ID lookup fallback.
+### SFC Officer attendance dashboard
+- Show exactly two menu items in the fixed horizontal bottom bar: **QR Scan** and **Manual Attendance**. Keep Sign out in the header, not as a third menu.
+- Require a published event before either attendance method can submit. Show a clear empty state if no published events exist.
+- Prioritize selected-event context, a large camera preview, start/stop controls, and a manual Student ID field.
 - Clearly distinguish successful check-in, already recorded, invalid/revoked QR, ineligible student, unauthorized event, and network failure.
 - Display only the minimum student information needed for identity confirmation (student name, Student ID, and church branch).
 - Do not show an offline scan as confirmed attendance before the server accepts it.
 
-### Admin dashboard
-- Show live counts for student accounts (pending/approved), staff accounts, administrators, active church branches, events, announcements, and attendance as applicable.
-- Include workflows for approving pending student registrations, managing announcements, locking branch codes once IDs are issued, and auditing post-event attendance corrections/voids.
-- Keep search and filters close to data tables; make create/edit actions clear; confirm destructive actions.
-- Counts must come from database queries, not hardcoded sample values. Label whether a metric counts authentication accounts, student records, or active users.
+### System Admin dashboard
+- Limit the dashboard to creating and viewing SFC Officer accounts. Do not add a student approval queue, event tools, broad account management, or attendance editing.
+- Make Officer creation clear, validate email/password, and show the resulting account list with status.
 
 ## 7. Responsive, accessibility, and motion
 

@@ -123,7 +123,7 @@ async function submitRegistration() {
       <div class="relative max-w-lg border-l-2 border-[#C8A24E] pl-6">
         <p class="text-xs font-bold uppercase tracking-[0.22em] text-[#E4C982]">Join the community</p>
         <h1 class="mt-4 font-serif text-4xl leading-tight">Grow in Christ, together with your local church.</h1>
-        <p class="mt-5 text-sm leading-relaxed text-white/70">Submit your details for SFC administrator review. Your Student ID and QR pass are issued after approval.</p>
+        <p class="mt-5 text-sm leading-relaxed text-white/70">Create your SFC account with a working email. Your permanent Student ID is issued and sent to that address.</p>
       </div>
       <p class="relative text-xs text-white/50">Church &bull; Bible &bull; Christ</p>
     </aside>
@@ -139,7 +139,7 @@ async function submitRegistration() {
         </div>
         <p class="mt-9 text-[11px] font-bold uppercase tracking-[0.22em] text-[#9F7C30]">Student registration</p>
         <h2 class="mt-2 font-serif text-3xl font-semibold sm:text-4xl">Create your account</h2>
-        <p class="mt-3 text-sm leading-relaxed text-[#647087]">After an administrator approves your registration, we’ll email your permanent Student ID.</p>
+        <p class="mt-3 text-sm leading-relaxed text-[#647087]">Use an email address you can access. We’ll send your permanent Student ID there so you can sign in.</p>
 
         <form class="mt-8 space-y-5" @submit.prevent="submitRegistration">
           <div>
@@ -217,16 +217,16 @@ async function submitRegistration() {
           </div>
           <details class="rounded-lg border border-[#E7DECB] bg-[#FAF7F0] px-4 py-3 text-sm text-[#3A465E]">
             <summary class="cursor-pointer font-semibold text-[#0B162C]">Data Privacy Notice</summary>
-            <p class="mt-2 leading-relaxed">SFC uses your name, email, and selected church branch to review this registration and contact you about its outcome. If approved, these details are kept with your member account to provide your Student ID, QR pass, and attendance history. Access is limited to authorized SFC personnel. You may contact SFC to ask about your information; official privacy contact details are pending confirmation.</p>
+            <p class="mt-2 leading-relaxed">SFC uses your name, email, and selected church branch to create your member account, send your Student ID, and provide your QR pass and attendance history. Access is limited to authorized SFC personnel. You may contact SFC to ask about your information; official privacy contact details are pending confirmation.</p>
           </details>
           <label class="flex items-start gap-3 text-sm leading-relaxed text-[#3A465E]">
             <input v-model="form.privacyConsent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#0B162C]" />
-            <span>I have read the Data Privacy Notice above and consent to SFC using these details for registration review and member services.</span>
+            <span>I have read the Data Privacy Notice above and consent to SFC using these details for account registration and member services.</span>
           </label>
 
           <p v-if="errorMessage" role="alert" class="rounded-lg border-l-2 border-[#B54747] bg-red-50 px-4 py-3 text-sm text-[#8A3030]">{{ errorMessage }}</p>
           <div v-if="successMessage" role="status" class="rounded-lg border border-[#287A55]/25 bg-[#287A55]/5 p-4 text-sm text-[#245F45]">
-            <p class="font-semibold">Registration submitted</p>
+            <p class="font-semibold">Registration complete</p>
             <p class="mt-1">{{ successMessage }}</p>
             <button type="button" class="mt-3 font-bold underline underline-offset-2" @click="router.push({ name: 'signin' })">Go to sign in</button>
           </div>

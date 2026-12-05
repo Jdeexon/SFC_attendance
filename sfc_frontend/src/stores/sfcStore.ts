@@ -14,8 +14,7 @@ import type {
   MottoPillar,
   StudentOptionalDetails,
   StudentProfile,
-  StudentRegistration,
-  StaffAccount,
+  OfficerAccount,
   UpcomingEvent,
 } from '@/types/sfc'
 
@@ -32,8 +31,7 @@ export const useSfcStore = defineStore('sfc', () => {
   const studentProfile = ref<StudentProfile>({ ...DEMO_STUDENT_PROFILE })
   const upcomingEvents = ref<UpcomingEvent[]>([...DEMO_UPCOMING_EVENTS])
   const announcements = ref<AnnouncementItem[]>([...DEMO_ANNOUNCEMENTS])
-  const pendingRegistrations = ref<StudentRegistration[]>([])
-  const staffAccounts = ref<StaffAccount[]>([])
+  const officerAccounts = ref<OfficerAccount[]>([])
 
   // Central Identity: Three-Fold Motto
   const mottoPillars = ref<MottoPillar[]>([
@@ -147,8 +145,7 @@ export const useSfcStore = defineStore('sfc', () => {
         const result = await sfcApi.loginEmailAccount(payload)
         accountRole.value = result.role
         accountName.value = result.fullName
-        pendingRegistrations.value = result.registrations
-        staffAccounts.value = result.staffAccounts
+        officerAccounts.value = result.officerAccounts
         isAuthenticated.value = true
         isDemoSession.value = false
         localStorage.setItem('sfc_account_role', result.role)
@@ -191,16 +188,11 @@ export const useSfcStore = defineStore('sfc', () => {
       isDemoSession.value = false
 
       if (session.profile.role === 'system_admin') {
-        const [registrations, accounts] = await Promise.all([
-          sfcApi.getAdminRegistrations(),
-          sfcApi.getStaffAccounts(),
-        ])
-        pendingRegistrations.value = registrations
-        staffAccounts.value = accounts
+        officerAccounts.value = await sfcApi.getOfficerAccounts()
         isAuthenticated.value = true
         return true
       }
-      if (session.profile.role === 'attendance_staff') {
+      if (session.profile.role === 'sfc_officer') {
         isAuthenticated.value = true
         return true
       }
@@ -220,8 +212,7 @@ export const useSfcStore = defineStore('sfc', () => {
       isAuthenticated.value = false
       accountRole.value = null
       accountName.value = ''
-      staffAccounts.value = []
-      pendingRegistrations.value = []
+      officerAccounts.value = []
       return false
     } finally {
       isLoadingAuth.value = false
@@ -243,16 +234,10 @@ export const useSfcStore = defineStore('sfc', () => {
     showToast(isDemoSession.value ? 'Profile details updated in preview mode.' : 'Profile details saved.')
   }
 
-  async function createStaffAccount(payload: { fullName: string; email: string; password: string }) {
-    await sfcApi.createStaffAccount(payload)
-    staffAccounts.value = await sfcApi.getStaffAccounts()
-    showToast('Attendance staff account created.')
-  }
-
-  async function decideRegistration(studentId: string, decision: 'approve' | 'reject') {
-    await sfcApi.decideStudentRegistration(studentId, decision)
-    pendingRegistrations.value = await sfcApi.getAdminRegistrations()
-    showToast(decision === 'approve' ? 'Registration approved.' : 'Registration rejected.')
+  async function createOfficerAccount(payload: { fullName: string; email: string; password: string }) {
+    await sfcApi.createOfficerAccount(payload)
+    officerAccounts.value = await sfcApi.getOfficerAccounts()
+    showToast('SFC Officer account created.')
   }
 
   function logoutStudent() {
@@ -262,8 +247,7 @@ export const useSfcStore = defineStore('sfc', () => {
     accountRole.value = null
     accountName.value = ''
     isDemoSession.value = false
-    staffAccounts.value = []
-    pendingRegistrations.value = []
+    officerAccounts.value = []
     showToast('Signed out of the SFC Portal.')
   }
 
@@ -278,8 +262,7 @@ export const useSfcStore = defineStore('sfc', () => {
     studentProfile,
     upcomingEvents,
     announcements,
-    pendingRegistrations,
-    staffAccounts,
+    officerAccounts,
     mottoPillars,
     visionStatement,
     missionPillars,
@@ -289,8 +272,7 @@ export const useSfcStore = defineStore('sfc', () => {
     restoreSession,
     enterDemoPreview,
     updateOptionalProfile,
-    decideRegistration,
-    createStaffAccount,
+    createOfficerAccount,
     logoutStudent,
   }
 })

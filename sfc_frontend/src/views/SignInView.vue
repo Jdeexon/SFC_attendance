@@ -31,7 +31,7 @@ async function handleSignIn() {
   forgotNotice.value = false
 
   if (!form.identifier.trim()) {
-    formError.value = 'Enter your Student ID or staff/admin email.'
+    formError.value = 'Enter your Student ID or SFC Officer/System Admin email.'
     return
   }
   if (!form.password.trim()) {
@@ -47,8 +47,8 @@ async function handleSignIn() {
     })
     const destination = store.accountRole === 'system_admin'
       ? 'admin-dashboard'
-      : store.accountRole === 'attendance_staff'
-        ? 'staff-dashboard'
+      : store.accountRole === 'sfc_officer'
+        ? 'officer-dashboard'
         : 'student-dashboard'
     await router.push({ name: destination })
   } catch (err) {
@@ -144,17 +144,17 @@ function handleForgotPassword() {
             SFC Portal Sign In
           </h1>
           <p class="mt-3 text-sm leading-relaxed text-[#3A465E]">
-            Students sign in with Student ID. Attendance Staff and System Administrators sign in with email.
+            Students sign in with Student ID. SFC Officers and System Admins sign in with email.
           </p>
 
           <form class="mt-8 space-y-5" @submit.prevent="handleSignIn" novalidate>
-            <!-- Student ID or staff/admin email -->
+            <!-- Student ID or Officer/System Admin email -->
             <div>
               <label
                 for="login-identifier"
                 class="block text-xs font-bold uppercase tracking-[0.16em] text-[#0B162C]"
               >
-                Student ID or staff/admin email
+                Student ID or Officer/System Admin email
               </label>
               <input
                 id="login-identifier"

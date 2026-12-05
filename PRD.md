@@ -1,12 +1,14 @@
 # SFC Student Registration & Attendance System
 
-**Product Requirements Document | Version 1.3 | December 4, 2026**
+**Product Requirements Document | Version 1.4 | December 5, 2026**
 
 ## 1. Product overview
 
 A responsive web application for **Students for Christ (SFC)** to manage student registration, church branches, events, QR-based attendance, and reports in one centralized system. SFC is a Christian student organization/community, not a campus youth ministry.
 
-The system includes a public information website, student portal, staff attendance PWA, and administrator dashboard.
+The system includes a public information website, student portal, SFC Officer attendance dashboard, and a narrowly scoped System Admin dashboard.
+
+> **Current implemented scope (2026-12-05):** Students self-register and receive their Student ID by email without System Admin approval. System Admin can only create/view SFC Officer accounts. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that grants broader Admin duties or requires registration approval is superseded by this policy.
 
 ## 2. Goals
 
@@ -19,17 +21,17 @@ The system includes a public information website, student portal, staff attendan
 
 ## 3. Users and access roles
 
-There are **three account roles** in version 1 (`Church Administrator` is not included in v1). Public visitors do not need an account.
+There are **three account roles** (`Church Administrator` is not included). Public visitors do not need an account.
 
 | Role | Main permissions |
 |---|---|
-| Student | Register; once approved, sign in with Student ID; view and update permitted profile fields; view/download own QR; view own attendance history and announcements. |
-| Attendance Staff | Sign in (email/password); access assigned events; scan QR or search Student ID; record attendance. |
-| System Administrator | Approve/reject registrations; manage users, roles, branches, events, staff assignments, attendance (including post-event corrections/voids), announcements, reports, and system settings. |
+| Student | Self-register with a valid email; sign in with the emailed Student ID and password; view/update permitted profile fields, own QR, and attendance history. |
+| SFC Officer (`sfc_officer`) | Sign in (email/password); use only QR Scan and Manual Attendance for published events. |
+| System Admin (`system_admin`) | Create and view SFC Officer accounts only. |
 
 Enforce every permission in Supabase Auth and PostgreSQL Row Level Security (RLS), not just in the interface. Students must never access another student's private records. Staff must only see the minimum information needed to check attendance.
 
-**User counts:** The system must calculate and display live database counts on the admin dashboard: total registered students (including pending/approved breakdowns), active students, staff accounts, administrator accounts, total authenticated accounts, and active church branches. Counts must come from database queries and must never be hardcoded. Public visitors are not registered users. The actual current account count is unknown until the live Supabase database is queried.
+**User counts:** User counts are not shown in the current System Admin dashboard, whose only capability is Officer account creation/listing. If counts are later requested, derive them from database queries and distinguish student, Officer, and System Admin accounts.
 
 ## 4. Main requirements
 
@@ -41,19 +43,19 @@ Enforce every permission in Supabase Auth and PostgreSQL Row Level Security (RLS
 - Responsive and accessible on mobile and desktop.
 - Current landing page photography, vision/mission copy, and church location details are provisional placeholders and can be updated at any time until SFC officially approves them.
 
-### 4.2 Student registration, approval, and identity
+### 4.2 Student registration and identity
 
 - Registration requires **only**: `Full Name`, `Email`, `Password`, `Church Branch` (selected from **active branches stored in the database**), and a **Data Privacy Notice consent checkbox** (RA 10173).
 - Registration must show an explicit **church branch confirmation** step before submission, clearly informing the student that their selected church branch determines their permanent Student ID prefix and church identity.
-- Additional optional student profile details are completed by the student inside the Student Portal after approval and sign-in.
+- Additional optional student profile details are completed by the student inside the Student Portal after registration and sign-in.
 - Do not hardcode church names, branch codes, or the branch list in frontend or backend application logic.
-- **Approval policy:** New student registrations require **System Administrator approval** (`pending` → `approved` / `rejected`).
-- **Student ID allocation:** Generate the Student ID on trusted backend/database logic **upon admin approval**, never in the browser.
+- Student registration does **not** require System Admin approval. A valid email address is required because the permanent Student ID is sent there.
+- **Student ID allocation:** Generate the Student ID on trusted backend/database logic during registration, never in the browser; issue the QR credential in the same database operation.
 - Format: `{BRANCH_CODE}-{SEQUENCE}`, with a minimum five-digit, zero-padded sequence.
 - Each branch has its own independent sequence. Example: `ALIB-00001`, `ALIB-00002`, `ROMA-00001`.
 - Student ID must be unique, permanent, and never reused.
-- Upon approval, notify the student via **email** with their newly assigned Student ID so they can sign in.
-- **Student sign-in identifier:** Students sign in using their **Student ID** and password (resolved securely on the backend to their authenticated account; Attendance Staff and System Administrators sign in with email/password).
+- After successful registration, email the newly assigned Student ID to the student's provided email so they can sign in. Hosted delivery requires configured Resend secrets.
+- **Student sign-in identifier:** Students sign in using their **Student ID** and password; SFC Officers and System Admins sign in with email/password on the same page.
 - Changing a student's branch or editing a branch name must not silently rewrite an already-issued Student ID.
 - Generate a permanent QR credential for each approved student. QR content must be an opaque, unpredictable token—not a name, email, branch code, or sequential Student ID. When scanned by staff, the backend resolves and displays the student's name, Student ID, and church branch.
 - Students can view and download their QR code. Lost or exposed QR credentials can be revoked and reissued.
@@ -131,24 +133,18 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 - **My QR:** View/download own permanent QR code and Student ID (`BRANCHCODE-00001`).
 - **Events:** View upcoming SFC events and published SFC announcements.
 - **History:** View own attendance history.
-- **Profile:** View read-only identity fields (Full Name, Student ID, Church Branch) and complete/update optional profile fields after approval/sign-in.
+- **Profile:** View read-only identity fields (Full Name, Student ID, Church Branch) and complete/update optional profile fields after sign-in.
 - No access to other students' records.
 
-### 4.6 Announcements
+### 4.6 Announcements (student display only in current app)
 
-- System Administrators can create, edit, publish, archive, or delete community announcements.
-- Authenticated members (students and staff) can view published announcements inside the portal (and optionally public/general notices if marked public).
+- Students can view published announcements inside the portal. Admin announcement authoring is not in current scope.
 
-### 4.7 Admin dashboard and reports
+### 4.7 System Admin dashboard (current implementation)
 
-- Live summary counts for students (pending/approved), staff, administrators, authenticated accounts, active branches, events, announcements, and attendance.
-- Review and approve/reject pending student registrations (triggering atomic Student ID allocation, QR issuance, and approval email).
-- Create and view Attendance Staff accounts. Staff use email/password on the same sign-in page as students and administrators; the authenticated role controls portal access.
-- Search/filter students by name, Student ID, branch, and status.
-- Manage accounts, roles, branches, events, staff assignments, announcements, and attendance (including post-event voids/corrections) according to permissions.
-- View attendance by event, date, and church branch.
-- Export authorized attendance reports to `.xlsx`.
-- Keep audit logs for sensitive actions such as registration approval/rejection, role changes, branch edits, QR revocation, and attendance corrections/voids.
+- System Admin can create and view SFC Officer accounts only. No student approval/rejection or other management workflow is exposed in this dashboard.
+- Officers use email/password on the shared sign-in page; their role grants only the QR Scan and Manual Attendance tools for published events.
+- Future account counts, branch/event management, reports, announcements, and post-event corrections require a separate product decision before being added to the System Admin role.
 
 ## 5. Technical direction
 
@@ -203,14 +199,14 @@ Use foreign keys, indexes, constraints, and migrations. Link application profile
 
 ## 9. Decisions confirmed & remaining items
 
-**Confirmed policies:**
+**Current implemented policies (2026-12-05; supersede older roadmap statements above):**
 - Required registration fields: Full Name, Email, Password, Church Branch (with explicit confirmation), and Privacy Notice consent; optional info added after sign-in.
-- Approval & ID allocation: Admin approval required; `{BRANCH_CODE}-{SEQUENCE}` Student ID allocated upon approval and sent via email.
-- Shared sign-in identifier: Student ID + password for students; email + password for Attendance Staff and System Administrators. The backend profile determines the role.
-- System Administrators create Attendance Staff accounts; event assignment and attendance scanning remain future work.
-- Roles in v1: Student, Attendance Staff, System Administrator (`Church Administrator` removed).
+- Approval & ID allocation: no admin approval; the trusted backend allocates `{BRANCH_CODE}-{SEQUENCE}`, issues QR, and emails the ID during registration.
+- Shared sign-in identifier: Student ID + password for students; email + password for SFC Officers and System Admins.
+- System Admin can only create/view SFC Officer accounts. Officers have exactly two menus: QR Scan and Manual Attendance; both require a published event.
+- Roles: Student, SFC Officer (`sfc_officer`), System Admin (`system_admin`).
 - Branch codes: Locked once any Student ID has been issued for that branch.
-- Attendance edits: Admins can void or manually add/correct attendance after an event (audit-logged).
+- Attendance edits: the Admin dashboard does not expose attendance editing.
 - Announcements: Included in v1.
 
 **Still pending SFC final confirmation (editable anytime):**

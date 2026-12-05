@@ -1,77 +1,57 @@
-# SFC handoff for the next AI
+# SFC Project Handoff
 
-## Project
+Updated: 2026-12-05
+Branch: `development1`
 
-SFC is a Vue 3 + TypeScript + Vite frontend with a Supabase/PostgreSQL backend and a localhost-only Node development server. The product is for Students for Christ across local churches. Read `PRD.md`, `Architecture.md`, and `Design-system.md` before expanding behavior; model permissions and branch rules are defined there.
+## Project and current state
 
-## What Gemini Hydrogen (`development1`) delivered
+SFC is a Vue 3 + TypeScript + Vite frontend backed by Supabase/PostgreSQL, with a localhost-only Node contract server for development. The frontend is in `sfc_frontend`; Supabase migrations, Edge Functions, and the local server are in `sfc_backend`.
 
-- Public SFC landing page and a student sign-in/demo flow.
-- Student dashboard at `/student` with a fixed horizontal bottom bar: **My QR**, **Events**, **History**, **Profile**.
-- Supabase registration, student-ID login, administrator approval, and QR issuance backend functions; local backend equivalents for registration/login/approval.
-- Initial schema, branch seed data, and design/product Markdown.
-- It did **not** add a student registration screen or route. Sign-in was the only real member entry screen.
+Current account roles are **student**, **sfc_officer**, and **system_admin**. All sign in from `/signin`: students use Student ID/password; Officers and System Admins use email/password. The local-only seeded System Admin is `admin@sfc.local` / `Admin12345!`. No student or Officer accounts were present in the saved local DB when this handoff was written.
 
-## Work completed in this workspace
+## What changed in this task
 
-- Added student portal API and migration for event, announcement, and attendance records. Portal data is scoped to the authenticated student; the server owns the student identity and only allows optional profile fields to be updated.
-- Added session restoration, profile persistence, real portal data loading, and honest empty states. Demo content remains confined to the explicit demo preview.
-- Added registration screen at `/register`, active branches loaded from the backend, required branch confirmation, privacy notice/consent, field validation, pending-submission confirmation, and API error feedback.
-- Linked registration from the public hero, desktop/mobile navigation, and sign-in page.
-- Made sign-in role-aware: students use Student ID; attendance staff and system administrators use email/password on the same sign-in page. Added /admin registration review and protected account administration.
-- Updated frontend env example for Supabase URL/publishable key and documented student portal backend coverage.
-- Added this handoff file.
+- Replaced the broad `attendance_staff` concept with `sfc_officer`; old Supabase profiles are converted by migration `20261205000002_officers_and_automatic_student_ids.sql`, then the role constraint allows only the three roles above.
+- System Admin has a single app responsibility: create and view SFC Officer accounts. The Admin dashboard and RLS have no student approval/rejection or broad admin data controls. Legacy `approve-student`, `admin-registrations`, and `staff-accounts` Edge Function URLs return HTTP 410; they must not be used by new UI.
+- Student self-registration requires full name, syntactically valid email, password (8+ characters), active church, church-confirmation checkbox, and privacy consent. The backend creates the account, allocates the church sequence atomically, marks the student approved, and issues an opaque QR credential without admin review.
+- Hosted registration emails the permanent Student ID to the registration email using Resend. Students then sign in with that ID and their registration password. The email must be accessible; syntax validation cannot prove mailbox ownership.
+- Student QR passes are generated as real QR images with `qrcode`; PNG download uses the same opaque token scanned by Officers.
+- The SFC Officer dashboard is `/officer` and has exactly two bottom navigation items: **QR Scan** and **Manual Attendance**. Both require a published event. QR Scan uses the browser camera; Manual Attendance accepts Student ID. The backend checks the Officer role, published event, active student/QR, prevents duplicate attendance, records checker/method/time, and audits successful check-ins.
+- Admin account creation/listing uses protected `/functions/v1/officer-accounts`; Officer event listing and attendance use `/functions/v1/officer-attendance`.
+- Updated route guards, API types, Pinia auth restoration, registration copy, QR image download, local development endpoints, Supabase function config, and product/backend docs.
+
+## Data and implementation notes
+
+- Existing initial schema keeps `students.approval_status`; auto-issued students are marked `approved` immediately because login and student portal logic rely on that status. `approved_by` is null for self-registration.
+- Student ID format is `{branch_code}-{sequence padded to at least five digits}`. Branch sequence allocation and QR insert happen in the service-role-only SQL RPC. The email is sent after issuance. If sending fails, registration cleanup deletes the auth user (and cascaded student/profile); a consumed branch sequence can leave a harmless gap.
+- The QR value is opaque. The database stores its SHA-256 hash for scan lookup and an encrypted value for the student portal to render their pass.
+- Attendance is unique per `(event_id, student_id)`. A second check-in returns `already_present` or a conflict, depending on a concurrent request.
+- Officer event selection reads only `events.status = 'published'`. There is no event creation/publishing UI, and Admin has no event-management capability in the requested scope. If the DB has no published event, Officer UI shows an empty state; an event must be published through the database/project's existing operator workflow before attendance can be recorded.
+- Local backend does not send email. It prints a clearly labeled email preview, including the ID, in the server console and says this in the registration success message. Hosted Supabase requires `RESEND_API_KEY`, an allowed `RESEND_FROM_EMAIL`, and `QR_TOKEN_SECRET` (at least 16 characters; use a random 32+ byte secret). Without hosted secrets, the Edge Function intentionally rejects registration rather than falsely claiming delivery.
+- Supabase Edge Function source and migration are prepared but were not deployed to a hosted project: this checkout has no linked Supabase project credentials, `.env`, Supabase CLI, or Deno CLI.
 
 ## Useful files
 
-- Frontend routes: `sfc_frontend/src/router/index.ts`
-- Registration UI: `sfc_frontend/src/views/RegisterView.vue`
-- Sign-in UI: `sfc_frontend/src/views/SignInView.vue`
-- Public navigation/CTA: `sfc_frontend/src/components/Navbar.vue`, `HeroSection.vue`
-- Student dashboard/navigation: `sfc_frontend/src/views/StudentDashboardView.vue`, `StudentBottomNav.vue`
-- API and types: `sfc_frontend/src/services/api.ts`, `sfc_frontend/src/types/sfc.ts`
-- Store/session: `sfc_frontend/src/stores/sfcStore.ts`
-- Local backend: `sfc_backend/local-dev-server.mjs` (`npm run dev` from `sfc_backend`; local admin `admin@sfc.local` / `Admin12345!`)
-- Supabase student portal: `sfc_backend/supabase/functions/student-portal/index.ts`
-- Supabase schema: `sfc_backend/supabase/migrations/20261204000001_initial_auth_and_registration.sql` and `20261204000002_student_portal_content.sql`
-- Product decisions: `PRD.md`, `Architecture.md`, `Design-system.md`
+- Product requirements: `PRD.md`
+- System/data/auth design: `Architecture.md`
+- UI conventions: `Design-system.md`
+- Backend setup/contracts: `sfc_backend/README.md`
+- Student registration: `sfc_frontend/src/views/RegisterView.vue`
+- Shared sign-in and role redirect: `sfc_frontend/src/views/SignInView.vue`, `sfc_frontend/src/router/index.ts`
+- Student dashboard and bottom navigation: `sfc_frontend/src/views/StudentDashboardView.vue`, `sfc_frontend/src/components/StudentBottomNav.vue`
+- Officer dashboard: `sfc_frontend/src/views/OfficerDashboardView.vue`
+- Admin Officer account form: `sfc_frontend/src/views/AdminDashboardView.vue`
+- Frontend types/API/store: `sfc_frontend/src/types/sfc.ts`, `sfc_frontend/src/services/api.ts`, `sfc_frontend/src/stores/sfcStore.ts`
+- Local backend: `sfc_backend/local-dev-server.mjs`
+- Registration / login / portal: `sfc_backend/supabase/functions/register-student/`, `login-student/`, `student-portal/`
+- Officer endpoints: `sfc_backend/supabase/functions/officer-accounts/`, `officer-attendance/`
+- Role and immediate ID migration: `sfc_backend/supabase/migrations/20261205000002_officers_and_automatic_student_ids.sql`
 
-## Contracts and current limits
+## Verification and next steps
 
-- Registration submits `fullName`, `email`, `password`, `churchId`, `branchConfirmed`, and `privacyConsent` to `POST /functions/v1/register-student`. Branch options come from active `churches` records (`GET /rest/v1/churches`).
-- Admin approval is required before Student ID/QR issuance and student sign-in.
-- Student portal endpoint is `GET/PATCH /functions/v1/student-portal`; PATCH accepts optional contact/school/profile fields only.
-- Events, announcements, and attendance tables/read policies now exist. The admin page currently covers registration approvals only; event/content management, staff check-in/scanning, and attendance writes are not yet implemented. Do not claim those workflows are complete.
-- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for Supabase. For local work, backend defaults to `http://127.0.0.1:54321`; start it from `sfc_backend` and run the frontend from `sfc_frontend`.
-- Frontend dependencies were installed with `npm ci`; `npm run build` passes, including `vue-tsc` and Vite production build (last run after admin sign-in/dashboard changes). Local backend `node --check` and `git diff --check` also passed. No frontend tests were run. npm reported 3 moderate audit findings and warned that install scripts for `esbuild` and `vue-demi` were not approved; inspect these if runtime tooling behaves unexpectedly.
-
-## Handoff caution
-
-There are uncommitted source, migration, and Markdown changes on development1 for the confirmed church roster. The saved local database is gitignored. Inspect Git status and the diff before editing; preserve these changes. Keep registration fields minimal, branch options database-driven, and student read/write access self-scoped.
-
-
-## Latest update: confirmed church roster
-
-- The user supplied the complete 37-branch roster and codes. The canonical list is recorded in PRD.md and Architecture.md; registration options and Student ID prefixes come from database records.
-- Added idempotent Supabase migration sfc_backend/supabase/migrations/20261205000001_confirmed_church_roster.sql and updated sfc_backend/supabase/seed.sql.
-- Updated the localhost seed in sfc_backend/local-dev-server.mjs and applied the roster to ignored local database sfc_backend/.local-dev-db.json. Existing rows are retained; former placeholder-only branches SPAB, SANT, and TPC are inactive. No student records were present when updated.
-- All listed branches start at sequence 1. The system formats IDs with at least five digits (for example, APPR-00001, although the supplied Aparri example used four digits).
-- The migration is ready for the connected Supabase database; apply it with the project migration workflow before the hosted database reflects the roster.
-
-
-## Registration church picker
-
-- Registration now uses a searchable combobox; options are alphabetically sorted by church name and show names only.
-- Selecting a branch still stores its database ID and uses its branch code internally for approval and Student ID generation. The registration confirmation UI does not display the code.
-- Keyboard support: Arrow keys move through results, Enter selects, and Escape closes the list.
-
-- Church confirmation is an inline checkbox shown after a branch is selected; changing the search selection clears the check.
-
-## Staff accounts and shared sign-in
-
-- The shared /signin page resolves email account roles from the authenticated backend profile; email login no longer assumes every user is an administrator.
-- System administrators can create and view attendance staff accounts from the Admin Dashboard. Creation is enforced by the local admin-only endpoint or protected Supabase staff-accounts Edge Function; the server assigns attendance_staff and never accepts a role from the client.
-- Added account-session role lookup, staff login restoration, a role-guarded /staff landing page, and the local backend equivalent.
-- Staff use email/password. The admin sets an initial password and shares it securely. Student login remains Student ID/password.
-- The staff landing page is informational: event assignments, QR scanning, and attendance writes are still unimplemented.
-- The saved local database still has only its seeded System Administrator; no student or staff accounts were created during this change. The frontend build and local backend syntax check passed. Supabase Edge Functions were added to source but not deployed because this checkout has no linked Supabase project, credentials, or Deno CLI.
+- `npm run build` in `sfc_frontend` passed (`vue-tsc -b` and Vite production build). Vite reported the existing bundle-size advisory (>500 kB); build succeeded.
+- Supabase Edge Functions were not compiled or deployed here because Deno/linked Supabase access is unavailable. Apply migrations and deploy functions before using hosted Supabase.
+- Configure Supabase secrets above and verify Resend sender/domain setup to deliver Student IDs.
+- Publish an event in the database before attempting officer check-in.
+- Use local `admin@sfc.local` / `Admin12345!` to create an Officer locally; local registration email preview appears in the backend terminal.
+- Don't restore student approval UI or broaden Admin permissions without a new explicit product decision. Keep student portal data scoped to the authenticated student and Officer capabilities limited to attendance entry.

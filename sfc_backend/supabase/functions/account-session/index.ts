@@ -19,7 +19,7 @@ Deno.serve(async (req: Request) => {
       .select('id, full_name, role, account_status').eq('id', user.id).maybeSingle();
     if (error) throw error;
     if (!profile || profile.account_status !== 'active'
-      || !['student', 'attendance_staff', 'system_admin'].includes(profile.role)) {
+      || !['student', 'sfc_officer', 'system_admin'].includes(profile.role)) {
       return jsonResponse(req, { error: 'This account does not have an active SFC portal role.' }, 403);
     }
 

@@ -3,13 +3,15 @@
 **Version:** 1.2  
 **Status:** Updated with confirmed v1 policies; provisional copy, photography, and church location details remain editable pending SFC approval.
 
+> **Implemented scope (2026-12-05):** Roles are Student, SFC Officer (`sfc_officer`), and System Admin (`system_admin`). Students self-register, receive an emailed Student ID and QR without admin review. System Admin only creates/views Officers. Officer dashboard has only QR Scan and Manual Attendance and accepts published events. Older broader role plans below are superseded.
+
 ## 1. System overview
 
 Build one responsive web application for **Students for Christ (SFC)** with four role-aware areas:
 1. Public SFC website.
 2. Student registration and portal.
-3. Staff attendance scanner, installable as a Progressive Web App (PWA).
-4. Administrator dashboard.
+3. SFC Officer attendance dashboard.
+4. Restricted System Admin Officer-account dashboard.
 
 SFC is a Christian student organization/community, not a campus youth ministry. The system manages students, dynamic church branches, permanent QR identities, events, attendance, announcements, and reports.
 
@@ -50,7 +52,8 @@ sfc_backend/
       _shared/
       register-student/
       login-student/
-      approve-student/
+      officer-accounts/
+      officer-attendance/
 sfc_frontend/
   src/
     assets/
@@ -152,32 +155,32 @@ This is the complete roster supplied for the current setup. Branches remain data
 
 ID allocation requirements:
 1. Registration requires only `Full Name`, `Email`, `Password`, `Church Branch` (loaded from active `churches` records), and a Data Privacy consent checkbox, with an explicit branch confirmation step before submission.
-2. New registrations enter a `pending` state awaiting System Administrator review (no Student ID or QR credential is issued yet).
-3. Upon System Administrator approval, a trusted database transaction allocates the next sequence for that branch, assigns the Student ID using `BRANCHCODE-00001` formatting (five-digit zero-padded sequence; expand naturally beyond 99999 if needed), issues the QR credential, and emails the Student ID to the student.
+2. Registration does not wait for System Admin review. A valid email is required because the ID is sent to it.
+3. During registration, a trusted service-role SQL function atomically allocates the next sequence, assigns `BRANCHCODE-00001` formatting (five-digit minimum), marks the student approved, and issues the QR credential. The Edge Function then emails the ID.
 4. Each branch has an independent sequence.
 5. Use a database sequence/counter row with row locking or another atomic allocation method; never calculate `MAX(student_number) + 1` in the browser.
-6. Enforce uniqueness at database level and handle concurrent approvals safely.
+6. Enforce uniqueness at database level and handle concurrent registrations safely.
 7. Issued Student IDs are permanent. Once at least one Student ID has been issued for a branch, lock `churches.branch_code` against edits (display name, address, and active status may still be updated without rewriting existing IDs).
 8. Deactivating a branch prevents new selections but preserves existing student records and attendance history.
 
 ## 6. Authentication, roles, and security
 
 Use Supabase Auth and link each account to one application profile. Never store plaintext passwords.
-- **Students** sign in using **Student ID + password** (resolved server-side via a trusted Edge Function / secure RPC to their Supabase Auth email; pending/rejected students have no Student ID and cannot sign in yet).
-- Students, Attendance Staff, and System Administrators use the same /signin page. Students enter Student ID + password; Attendance Staff and System Administrators enter email + password. The authenticated profile determines the role and destination.
+- **Students** sign in using **Student ID + password** (resolved server-side via a trusted Edge Function / secure RPC to their Supabase Auth email).
+- Students, SFC Officers, and System Admins use the same `/signin` page. Students enter Student ID + password; Officers and Admins enter email + password. The authenticated profile determines the role and destination.
 
-Roles (v1):
+Current roles:
 - **Student:** own profile (including completing optional profile details after sign-in), QR credential actions permitted to the student, own attendance history, and published announcements.
-- **Event staff:** assigned events and minimum information needed to check attendance.
-- **System administrator:** organization-wide management, registration approvals, staff-account creation, announcements, post-event attendance corrections, and reports.
+- **SFC Officer:** only two dashboard menus: QR Scan and Manual Attendance. Can view published events and submit attendance for those events. No event management or other staff features.
+- **System Admin:** create and view SFC Officer accounts only. No student approvals, branch/event management, reports, announcements, or attendance editing in the current scope.
 - **Public visitor:** public pages and registration entry point only; no private data access.
 
 Security requirements:
 - Enable and test RLS for every exposed table; default to deny.
 - Students can never read another student's private profile or attendance.
-- Staff can only check in students for events they are authorized to access.
+- Officers can only check in students for events whose status is published.
 - Users cannot grant themselves roles or change trusted ownership fields.
-- Validate authenticated caller, role, event assignment, and input inside Edge Functions/secure database functions.
+- Validate authenticated caller, role, published-event status, and input inside Edge Functions/secure database functions.
 - Generate trusted timestamps on the server.
 - The Supabase publishable/anon key may be in the frontend only with correct RLS. Never expose `service_role`, database passwords, or private secrets in frontend code, `VITE_` variables, or GitHub.
 - Keep secrets in Supabase Edge Function secrets or the relevant secure provider configuration.
@@ -186,7 +189,7 @@ Security requirements:
 ## 7. QR credential lifecycle
 
 **Issuance**
-1. Triggered upon System Administrator approval of a pending student registration.
+1. Triggered by successful self-registration after the student selects an active church and confirms it.
 2. Generate a cryptographically random, opaque token on the trusted backend.
 3. Store only a secure hash of the token in `qr_credentials`.
 4. Return the raw token only through the authorized issuance/portal flow and create the downloadable QR image.
@@ -201,15 +204,15 @@ Security requirements:
 
 ## 8. Attendance workflow
 
-1. Staff signs in and selects an event they are assigned/authorized to manage.
-2. Staff scans the student's permanent QR code.
+1. SFC Officer signs in and selects a published event.
+2. Officer scans the student's permanent QR code.
 3. The frontend sends the opaque token and event context to a trusted Edge Function.
-4. The function verifies staff identity, role, event access, token hash, QR status, and student eligibility.
+4. The function verifies Officer identity/role, published event, token hash, QR status, and student eligibility.
 5. The function inserts attendance using the authenticated staff profile and server timestamp.
 6. Database uniqueness on `(event_id, student_id)` prevents duplicates, including simultaneous scans.
 7. Return a minimal outcome: checked in, already recorded, invalid/revoked QR, ineligible student, unauthorized event, or retryable server/network error.
 
-Manual fallback: staff searches by SFC Student ID. It must use the same server-side authorization, eligibility, and duplicate checks. Store `method` as `qr` or `manual`. System Administrators may manually add, correct, or void attendance records after an event ends, with all changes logged in `audit_logs`.
+Manual fallback: Officer enters an SFC Student ID. It uses the same server-side role, eligibility, event, and duplicate checks. Store `method` as `qr` or `manual`. System Admin has no attendance editing controls.
 
 Never trust a client-supplied checker ID, role, timestamp, or student identity without server verification. A failed network request must not be shown as confirmed attendance. Offline queue/synchronization is out of scope for the first release.
 
@@ -222,15 +225,9 @@ Build the PWA inside the existing Vue application; do not create a separate nati
 - Cache app-shell assets where appropriate, but do not cache sensitive student records unnecessarily.
 - Online server confirmation is required before displaying attendance as successful. Offline attendance is a later enhancement requiring a deliberate conflict-safe sync design.
 
-## 10. Admin dashboard and account counts
+## 10. System Admin dashboard
 
-The dashboard must display live, database-derived metrics, with clear labels:
-- Total authentication accounts (`auth.users`).
-- Student records/accounts (broken down by pending, approved, and rejected).
-- Staff accounts.
-- System administrators.
-- Active church branches.
-- Events, published announcements, and attendance totals as useful.
+The implemented dashboard only creates and lists SFC Officer accounts. Do not add unrelated account counts or management controls without a new product decision. Officer creation is enforced server-side and assigns `sfc_officer`; the client cannot choose a role.
 
 Do not hardcode counts or treat all authentication accounts as students. Define whether each metric includes pending, disabled, or archived records. Restrict sensitive account-level metrics to authorized administrators. Example account count query for a trusted admin context:
 
@@ -246,7 +243,7 @@ Do not expose unrestricted `auth.users` access to the browser. Provide counts th
 - Provide searchable/filterable student, event, and attendance lists.
 - Export `.xlsx` only for data the requesting administrator is authorized to access.
 - For large or cross-church exports, generate the file in a trusted server-side function; do not send all records to the browser just to export them.
-- Keep audit logs for role changes, approval/rejection, QR revocation/reissue, attendance correction/voiding, church/event changes, and sensitive exports as required.
+- Keep audit logs for Officer creation and attendance check-in. There is no student approval/rejection flow or Admin attendance correction UI.
 - Ordinary application users must not edit or delete audit records.
 
 ## 12. Deployment and environment
@@ -292,24 +289,26 @@ Minimum tests:
 
 ## 15. Delivery phases
 
+Current implementation is narrower than the original roadmap: student self-registration/email ID, Student portal, System Admin Officer account creation, and the Officer two-menu check-in dashboard are implemented in source. Event publishing/management, announcements management, broad reports, account metrics, and PWA packaging are not part of the current Admin/Officer scope.
+
 1. **Foundation:** inspect repository, configure Vue app, shared layouts, design tokens, public website.
 2. **Database/security:** Supabase schema/migrations, Auth, profile/role model, RLS tests.
 3. **Churches and students:** dynamic branch management, registration, branch-specific ID allocation, approval policy, student portal.
-4. **Staff accounts:** system administrators create Attendance Staff accounts with email and an initial password; staff sign in through the shared page and are directed to the staff portal. Event assignment and scanning remain future work.
+4. **SFC Officer accounts:** System Admin creates Officers with email and an initial password; Officers use the shared sign-in page and are directed to `/officer`.
 5. **Events and attendance:** event management, staff assignments, QR issuance, scanner PWA, trusted check-in, manual fallback, duplicate protection.
 6. **Administration:** dashboard, live account metrics, student/staff/branch management, reports, Excel export, audit logs.
 7. **Launch:** security and mobile testing, backup rehearsal, Cloudflare deployment, HTTPS and production verification.
 
 ## 16. Confirmed policies & remaining decisions
 
-**Confirmed for v1:**
+**Current implemented policy (2026-12-05; supersedes conflicting older roadmap text):**
 - Required registration fields: Full Name, Email, Password, Church Branch (with explicit confirmation), and Privacy Notice consent; optional info added post-login.
-- Registration approval: System Administrator approval required; Student ID allocated upon approval and emailed to the student.
-- Shared sign-in: Student ID + password for students; email + password for staff and System Administrators. Backend profile role selects the correct destination.
-- System Administrators can create Attendance Staff accounts; staff scanning and event assignment are not yet implemented.
-- Roles: Student, Attendance Staff, System Administrator (`Church Administrator` excluded from v1).
+- Registration approval: none. Student ID/QR are allocated automatically during registration and the ID is emailed.
+- Shared sign-in: Student ID + password for students; email + password for SFC Officers and System Admins.
+- System Admin can only create/view Officer accounts. Officer dashboard has only QR Scan and Manual Attendance, for published events.
+- Roles: Student, SFC Officer (`sfc_officer`), System Admin (`system_admin`).
 - Branch codes: Locked once any Student ID has been issued for that branch.
-- Attendance edits: System Administrators can manually add, correct, or void attendance after an event ends (audit-logged).
+- Attendance edits: no Admin attendance correction controls are exposed.
 - Announcements: Included in v1.
 
 **Still pending SFC confirmation (editable anytime):**

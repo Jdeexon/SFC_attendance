@@ -2,7 +2,7 @@
  * SFC Localhost-Only Development Backend
  *
  * Mimics the Supabase REST & Edge Functions contracts locally without Docker/Supabase CLI
- * so Registration, Branch Confirmation, Admin Approval, and Student ID Login can be built
+ * so Registration, Branch Confirmation, automatic Student ID issuance, and Student ID Login can be built
  * and tested on localhost before connecting to Supabase.
  *
  * NOT for production deployment. Production uses sfc_backend/supabase/ (PostgreSQL + RLS + Edge Functions).
@@ -190,6 +190,8 @@ function createInitialDb() {
     })),
     students: [],
     qr_credentials: [],
+    events: [],
+    attendance: [],
     audit_logs: [],
   };
 }
@@ -271,79 +273,49 @@ async function handleGetChurches(req, res, url) {
 
 async function handleRegisterStudent(req, res) {
   let body;
-  try {
-    body = await readJsonBody(req);
-  } catch {
+  try { body = await readJsonBody(req); } catch {
     return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
   }
-
   const fullName = String(body.fullName || '').trim();
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const churchId = String(body.churchId || '').trim();
-
-  if (fullName.length < 2 || fullName.length > 120) {
-    return sendJson(res, req, 400, { error: 'Full name must be between 2 and 120 characters.' });
-  }
-  if (!EMAIL_REGEX.test(email)) {
-    return sendJson(res, req, 400, { error: 'Please provide a valid email address.' });
-  }
-  if (password.length < 8) {
-    return sendJson(res, req, 400, { error: 'Password must be at least 8 characters long.' });
-  }
-  if (!UUID_REGEX.test(churchId)) {
-    return sendJson(res, req, 400, { error: 'Please select a valid church branch.' });
-  }
-  if (body.branchConfirmed !== true) {
-    return sendJson(res, req, 400, {
-      error: 'Please confirm your selected church branch before submitting.',
-    });
-  }
-  if (body.privacyConsent !== true) {
-    return sendJson(res, req, 400, {
-      error: 'You must agree to the Data Privacy Notice to register.',
-    });
-  }
+  if (fullName.length < 2 || fullName.length > 120) return sendJson(res, req, 400, { error: 'Full name must be between 2 and 120 characters.' });
+  if (!EMAIL_REGEX.test(email)) return sendJson(res, req, 400, { error: 'Enter a valid email address.' });
+  if (password.length < 8) return sendJson(res, req, 400, { error: 'Password must be at least 8 characters long.' });
+  if (!UUID_REGEX.test(churchId)) return sendJson(res, req, 400, { error: 'Please select a valid church branch.' });
+  if (body.branchConfirmed !== true) return sendJson(res, req, 400, { error: 'Please confirm your selected church branch before submitting.' });
+  if (body.privacyConsent !== true) return sendJson(res, req, 400, { error: 'You must agree to the Data Privacy Notice to register.' });
 
   const db = loadDb();
-  const church = db.churches.find((c) => c.id === churchId);
-  if (!church || !church.is_active) {
-    return sendJson(res, req, 400, { error: 'Selected church branch is not available.' });
-  }
-
-  if (db.users.some((u) => u.email === email)) {
+  const church = db.churches.find((item) => item.id === churchId && item.is_active);
+  if (!church) return sendJson(res, req, 400, { error: 'Selected church branch is not available.' });
+  if (db.users.some((user) => user.email === email)) {
     return sendJson(res, req, 409, { error: 'An account with this email address already exists.' });
   }
 
   const now = new Date().toISOString();
   const userId = crypto.randomUUID();
   const studentRecordId = crypto.randomUUID();
+  const studentNumber = church.branch_code + '-' + String(church.next_sequence).padStart(5, '0');
+  church.next_sequence += 1;
+  church.has_issued_ids = true;
+  church.updated_at = now;
 
-  db.users.push({
-    id: userId,
-    email,
-    password_hash: hashPassword(password),
-    created_at: now,
-  });
-
+  db.users.push({ id: userId, email, password_hash: hashPassword(password), created_at: now });
   db.profiles.push({
-    id: userId,
-    full_name: fullName,
-    role: 'student',
-    account_status: 'active',
-    created_at: now,
-    updated_at: now,
+    id: userId, full_name: fullName, role: 'student', account_status: 'active',
+    created_at: now, updated_at: now,
   });
-
   db.students.push({
     id: studentRecordId,
     profile_id: userId,
     church_id: church.id,
-    student_number: null,
-    approval_status: 'pending',
+    student_number: studentNumber,
+    approval_status: 'approved',
     privacy_consent_at: now,
     branch_confirmed_at: now,
-    approved_at: null,
+    approved_at: now,
     approved_by: null,
     rejection_reason: null,
     phone_number: null,
@@ -356,29 +328,36 @@ async function handleRegisterStudent(req, res) {
     created_at: now,
     updated_at: now,
   });
-
+  const rawQrToken = generateOpaqueQrToken();
+  db.qr_credentials.push({
+    id: crypto.randomUUID(),
+    student_id: studentRecordId,
+    token_hash: sha256Hex(rawQrToken),
+    encrypted_token: encryptQrToken(rawQrToken),
+    status: 'active',
+    issued_at: now,
+    issued_by: null,
+    revoked_at: null,
+    revoked_by: null,
+    revocation_reason: null,
+  });
   db.audit_logs.push({
     id: crypto.randomUUID(),
     actor_id: userId,
-    action: 'student_registered',
+    action: 'student_registered_and_issued',
     entity_type: 'students',
     entity_id: studentRecordId,
-    metadata: {
-      church_id: church.id,
-      church_name: church.name,
-      branch_code: church.branch_code,
-    },
+    metadata: { church_id: church.id, church_name: church.name, branch_code: church.branch_code, student_number: studentNumber },
     created_at: now,
   });
-
   saveDb(db);
-
+  console.log('[Local Dev Email Preview] To: ' + email + ' | Name: ' + fullName + ' | Student ID: ' + studentNumber);
   return sendJson(res, req, 201, {
-    status: 'pending',
+    status: 'approved',
     studentRecordId,
+    studentNumber,
     churchName: church.name,
-    message:
-      'Registration submitted. An SFC administrator will review your request and email your Student ID once approved.',
+    message: 'Local development: email preview (including your Student ID) was written to the backend console for ' + email + '. Sign in with your Student ID and registration password.',
   });
 }
 
@@ -464,9 +443,10 @@ async function handleLoginStaffOrAdmin(req, res) {
   }
 
   if (profile.role === 'student') {
-    return sendJson(res, req, 403, {
-      error: 'Students must sign in using their Student ID.',
-    });
+    return sendJson(res, req, 403, { error: 'Students must sign in using their Student ID.' });
+  }
+  if (!['system_admin', 'sfc_officer'].includes(profile.role)) {
+    return sendJson(res, req, 403, { error: 'This account cannot access the SFC portal.' });
   }
 
   const session = signLocalSessionToken(user.id, profile.role);
@@ -486,7 +466,7 @@ async function handleAccountSession(req, res) {
   const db = loadDb();
   const caller = getAuthenticatedCaller(req, db);
   if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (!['student', 'attendance_staff', 'system_admin'].includes(caller.profile.role)) {
+  if (!['student', 'sfc_officer', 'system_admin'].includes(caller.profile.role)) {
     return sendJson(res, req, 403, { error: 'This account does not have an SFC portal role.' });
   }
   return sendJson(res, req, 200, {
@@ -499,7 +479,7 @@ async function handleAccountSession(req, res) {
   });
 }
 
-async function handleStaffAccounts(req, res) {
+async function handleOfficerAccounts(req, res) {
   const db = loadDb();
   const caller = getAuthenticatedCaller(req, db);
   if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
@@ -508,8 +488,8 @@ async function handleStaffAccounts(req, res) {
   }
 
   if (req.method === 'GET') {
-    const staffAccounts = db.profiles
-      .filter((profile) => profile.role === 'attendance_staff')
+    const officerAccounts = db.profiles
+      .filter((profile) => profile.role === 'sfc_officer')
       .map((profile) => ({
         id: profile.id,
         fullName: profile.full_name,
@@ -518,7 +498,7 @@ async function handleStaffAccounts(req, res) {
         createdAt: profile.created_at,
       }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName));
-    return sendJson(res, req, 200, { staffAccounts });
+    return sendJson(res, req, 200, { officerAccounts });
   }
 
   let body;
@@ -549,7 +529,7 @@ async function handleStaffAccounts(req, res) {
   db.profiles.push({
     id: userId,
     full_name: fullName,
-    role: 'attendance_staff',
+    role: 'sfc_officer',
     account_status: 'active',
     created_at: now,
     updated_at: now,
@@ -557,10 +537,10 @@ async function handleStaffAccounts(req, res) {
   db.audit_logs.push({
     id: crypto.randomUUID(),
     actor_id: caller.profile.id,
-    action: 'staff_account_created',
+      action: 'officer_account_created',
     entity_type: 'profiles',
     entity_id: userId,
-    metadata: { role: 'attendance_staff' },
+    metadata: { role: 'sfc_officer' },
     created_at: now,
   });
   saveDb(db);
@@ -569,160 +549,100 @@ async function handleStaffAccounts(req, res) {
   });
 }
 
-async function handleApproveStudent(req, res) {
+async function handleOfficerAttendance(req, res) {
   const db = loadDb();
   const caller = getAuthenticatedCaller(req, db);
-  if (!caller) {
-    return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (caller.profile.role !== 'sfc_officer') {
+    return sendJson(res, req, 403, { error: 'Active SFC Officer permission required.' });
   }
-  if (caller.profile.role !== 'system_admin') {
-    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
+
+  if (req.method === 'GET') {
+    const events = (db.events || [])
+      .filter((event) => event.status === 'published')
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((event) => ({ id: event.id, title: event.title, startsAt: event.starts_at, location: event.location }));
+    return sendJson(res, req, 200, { events });
   }
 
   let body;
-  try {
-    body = await readJsonBody(req);
-  } catch {
+  try { body = await readJsonBody(req); } catch {
     return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
   }
-
-  const studentId = String(body.studentId || '').trim();
-  const decision = body.decision;
-
-  if (!UUID_REGEX.test(studentId)) {
-    return sendJson(res, req, 400, { error: 'Valid studentId (UUID) is required.' });
+  const eventId = String(body.eventId || '');
+  const method = body.method;
+  if (!UUID_REGEX.test(eventId) || !['qr', 'manual'].includes(method)) {
+    return sendJson(res, req, 400, { error: 'Choose a published event and a valid attendance method.' });
   }
-  if (decision !== 'approve' && decision !== 'reject') {
-    return sendJson(res, req, 400, { error: 'decision must be "approve" or "reject".' });
+  const event = (db.events || []).find((item) => item.id === eventId && item.status === 'published');
+  if (!event) return sendJson(res, req, 404, { error: 'Published event not found.' });
+
+  let student;
+  if (method === 'qr') {
+    const qrToken = String(body.qrToken || '').trim();
+    if (qrToken.length < 20 || qrToken.length > 256) {
+      return sendJson(res, req, 400, { error: 'The scanned QR code is invalid.' });
+    }
+    const credential = (db.qr_credentials || []).find(
+      (item) => item.token_hash === sha256Hex(qrToken) && item.status === 'active',
+    );
+    if (!credential) return sendJson(res, req, 404, { error: 'QR pass is invalid or revoked.' });
+    student = db.students.find((item) => item.id === credential.student_id);
+  } else {
+    const studentNumber = String(body.studentNumber || '').trim().toUpperCase();
+    if (!STUDENT_ID_REGEX.test(studentNumber)) {
+      return sendJson(res, req, 400, { error: 'Enter a valid Student ID.' });
+    }
+    student = db.students.find((item) => item.student_number === studentNumber);
   }
 
-  const student = db.students.find((s) => s.id === studentId);
-  if (!student) {
-    return sendJson(res, req, 404, { error: 'Student registration not found.' });
+  if (!student || student.approval_status !== 'approved') {
+    return sendJson(res, req, 404, { error: 'An active approved student was not found.' });
   }
-  if (student.approval_status !== 'pending') {
-    return sendJson(res, req, 409, {
-      error: `Student registration is already ${student.approval_status}.`,
+  const studentProfile = db.profiles.find((item) => item.id === student.profile_id && item.account_status === 'active');
+  const church = db.churches.find((item) => item.id === student.church_id);
+  if (!studentProfile || studentProfile.role !== 'student') {
+    return sendJson(res, req, 403, { error: 'Student account is not active.' });
+  }
+
+  const attendance = db.attendance || (db.attendance = []);
+  const previous = attendance.find((row) => row.event_id === eventId && row.student_id === student.id && row.status === 'present');
+  if (previous) {
+    return sendJson(res, req, 200, {
+      status: 'already_present',
+      student: { fullName: studentProfile.full_name, studentNumber: student.student_number, churchName: church?.name ?? '' },
+      eventTitle: event.title,
+      checkedInAt: previous.checked_in_at,
     });
   }
 
-  const now = new Date().toISOString();
-
-  if (decision === 'reject') {
-    const reason = body.rejectionReason ? String(body.rejectionReason).trim() : null;
-    student.approval_status = 'rejected';
-    student.rejection_reason = reason;
-    student.updated_at = now;
-
-    db.audit_logs.push({
-      id: crypto.randomUUID(),
-      actor_id: caller.profile.id,
-      action: 'student_rejected',
-      entity_type: 'students',
-      entity_id: student.id,
-      metadata: { rejection_reason: reason },
-      created_at: now,
-    });
-
-    saveDb(db);
-    return sendJson(res, req, 200, { status: 'rejected', studentId: student.id });
-  }
-
-  const church = db.churches.find((c) => c.id === student.church_id);
-  if (!church) {
-    return sendJson(res, req, 500, { error: 'Associated church branch not found.' });
-  }
-
-  const studentNumber = `${church.branch_code}-${String(church.next_sequence).padStart(5, '0')}`;
-  church.next_sequence += 1;
-  church.has_issued_ids = true;
-  church.updated_at = now;
-
-  student.student_number = studentNumber;
-  student.approval_status = 'approved';
-  student.approved_at = now;
-  student.approved_by = caller.profile.id;
-  student.rejection_reason = null;
-  student.updated_at = now;
-
-  const rawQrToken = generateOpaqueQrToken();
-  const tokenHash = sha256Hex(rawQrToken);
-  const encryptedToken = encryptQrToken(rawQrToken);
-
-  db.qr_credentials.push({
+  const checkedInAt = new Date().toISOString();
+  const row = {
     id: crypto.randomUUID(),
+    event_id: eventId,
     student_id: student.id,
-    token_hash: tokenHash,
-    encrypted_token: encryptedToken,
-    status: 'active',
-    issued_at: now,
-    issued_by: caller.profile.id,
-    revoked_at: null,
-    revoked_by: null,
-    revocation_reason: null,
-  });
-
+    checker_id: caller.profile.id,
+    checked_in_at: checkedInAt,
+    method,
+    status: 'present',
+  };
+  attendance.push(row);
   db.audit_logs.push({
     id: crypto.randomUUID(),
     actor_id: caller.profile.id,
-    action: 'student_approved',
-    entity_type: 'students',
-    entity_id: student.id,
-    metadata: {
-      student_number: studentNumber,
-      church_id: church.id,
-      branch_code: church.branch_code,
-    },
-    created_at: now,
+    action: 'attendance_recorded',
+    entity_type: 'attendance',
+    entity_id: row.id,
+    metadata: { event_id: eventId, student_id: student.id, method },
+    created_at: checkedInAt,
   });
-
   saveDb(db);
-
-  const studentUser = db.users.find((u) => u.id === student.profile_id);
-  const studentProfile = db.profiles.find((p) => p.id === student.profile_id);
-  console.log(
-    `[Local Dev Email Preview] To: ${studentUser?.email} | Name: ${studentProfile?.full_name} | Student ID: ${studentNumber}`,
-  );
-
   return sendJson(res, req, 200, {
-    status: 'approved',
-    studentId: student.id,
-    studentNumber,
-    churchName: church.name,
-    branchCode: church.branch_code,
-    approvedAt: now,
-    emailSent: false,
-    emailNote: 'Localhost dev mode: Student ID printed to server console.',
+    status: 'present',
+    student: { fullName: studentProfile.full_name, studentNumber: student.student_number, churchName: church?.name ?? '' },
+    eventTitle: event.title,
+    checkedInAt,
   });
-}
-
-async function handleAdminRegistrations(req, res) {
-  const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) {
-    return sendJson(res, req, 401, { error: 'Authentication required.' });
-  }
-  if (caller.profile.role !== 'system_admin') {
-    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
-  }
-
-  const rows = db.students.map((s) => {
-    const profile = db.profiles.find((p) => p.id === s.profile_id);
-    const user = db.users.find((u) => u.id === s.profile_id);
-    const church = db.churches.find((c) => c.id === s.church_id);
-    return {
-      id: s.id,
-      fullName: profile?.full_name ?? '',
-      email: user?.email ?? '',
-      studentNumber: s.student_number,
-      approvalStatus: s.approval_status,
-      church: church ? { id: church.id, name: church.name, branch_code: church.branch_code } : null,
-      createdAt: s.created_at,
-      approvedAt: s.approved_at,
-    };
-  });
-
-  return sendJson(res, req, 200, { registrations: rows });
 }
 
 async function handleStudentPortal(req, res) {
@@ -831,17 +751,14 @@ export async function handleLocalDevRequest(req, res) {
     if (req.method === 'POST' && pathname === '/auth/v1/token') {
       return await handleLoginStaffOrAdmin(req, res);
     }
-    if (req.method === 'POST' && pathname === '/functions/v1/approve-student') {
-      return await handleApproveStudent(req, res);
-    }
-    if (req.method === 'GET' && pathname === '/functions/v1/admin-registrations') {
-      return await handleAdminRegistrations(req, res);
-    }
     if (req.method === 'GET' && pathname === '/functions/v1/account-session') {
       return await handleAccountSession(req, res);
     }
-    if ((req.method === 'GET' || req.method === 'POST') && pathname === '/functions/v1/staff-accounts') {
-      return await handleStaffAccounts(req, res);
+    if ((req.method === 'GET' || req.method === 'POST') && pathname === '/functions/v1/officer-accounts') {
+      return await handleOfficerAccounts(req, res);
+    }
+    if ((req.method === 'GET' || req.method === 'POST') && pathname === '/functions/v1/officer-attendance') {
+      return await handleOfficerAttendance(req, res);
     }
     if ((req.method === 'GET' || req.method === 'PATCH') && pathname === '/functions/v1/student-portal') {
       return await handleStudentPortal(req, res);

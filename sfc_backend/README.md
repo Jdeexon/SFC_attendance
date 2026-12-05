@@ -1,97 +1,46 @@
-# SFC Backend (Supabase)
+# SFC Backend
 
-Backend database migrations, seed data, and Edge Functions for **Students for Christ (SFC)**.
+Supabase/PostgreSQL migrations, Edge Functions, and a localhost-only Node development server for Students for Christ.
 
-## Directory Layout
+## Local development
 
-```text
-sfc_backend/
-  .env.example
-  local-dev-server.mjs   # Localhost-only dev server (no Docker needed)
-  package.json
-  README.md
-  supabase/
-    config.toml
-    seed.sql
-    migrations/
-      20261204000001_initial_auth_and_registration.sql
-      20261204000002_student_portal_content.sql
-      20261205000001_confirmed_church_roster.sql
-    functions/
-      deno.json
-      _shared/
-        cors.ts
-        crypto.ts
-        supabase.ts
-      register-student/
-        index.ts
-      login-student/
-        index.ts
-      approve-student/
-        index.ts
-      admin-registrations/
-        index.ts
-      account-session/
-        index.ts
-      staff-accounts/
-        index.ts
-      student-portal/
-        index.ts
-```
+Run `npm run dev` from `sfc_backend/`. The contract server listens at `http://127.0.0.1:54321`, stores data in ignored `.local-dev-db.json`, seeds 37 church branches, and creates the dev-only System Admin `admin@sfc.local` / `Admin12345!`.
 
-## Localhost Development (Fastest Start — No Docker Required)
+The local server does not send email. It prints an email preview containing the newly issued Student ID to its terminal and tells the registrant that this is a local preview. It is not suitable for production.
 
-Run the local development server from `sfc_backend/`:
+## Current roles and permissions
 
-```bash
-npm run dev
-```
+- `student`: self-registers, receives an automatically issued Student ID and QR token, signs in with Student ID/password, and accesses only their own student portal data.
+- `sfc_officer`: signs in with email/password and can only load published events and record attendance by QR or Student ID.
+- `system_admin`: signs in with email/password and can only create and view SFC Officer accounts in the application.
 
-It listens on http://127.0.0.1:54321, persists local state in the gitignored .local-dev-db.json, seeds 37 confirmed church branches, and creates the local-only System Administrator account admin@sfc.local / Admin12345!. Admins can approve registrations and create attendance staff accounts.
+All three roles share `/signin`. There is no student approval/rejection screen. Legacy `approve-student`, `admin-registrations`, and `staff-accounts` Edge Function endpoints return HTTP 410.
 
-> **Important:** `local-dev-server.mjs` is strictly for localhost development before connecting to Supabase. Production uses `sfc_backend/supabase/` (PostgreSQL + RLS + Supabase Auth + Edge Functions).
+## Edge Functions and migrations
 
-## Current Coverage (Accounts, Registration, Login & Student Portal)
+- `register-student`: validates name, email syntax, password, active church, church checkbox, and privacy consent; creates the account; allocates an ID; issues QR credentials; sends the ID using Resend.
+- `login-student`: resolves Student ID/password into an Auth session.
+- `account-session`: returns role-aware session identity for Officer/Admin email login and restoration.
+- `student-portal`: returns the authenticated student's own profile, QR, published content, and attendance history.
+- `officer-accounts`: System Admin-only list/create endpoint for Officer accounts.
+- `officer-attendance`: Officer-only published event listing and QR/manual check-in endpoint. It validates role/event/student, rejects duplicate attendance, records the checker and method, and writes an audit entry.
+- `20261205000002_officers_and_automatic_student_ids.sql`: converts prior `attendance_staff` profiles, constrains roles, removes broad System Admin RLS policies, scopes published-content reads, and adds service-role-only atomic Student ID/QR issuance.
 
-1. **`20261204000001_initial_auth_and_registration.sql`**
-   - Creates `churches`, `profiles`, `students`, `qr_credentials`, and `audit_logs`.
-   - Enforces three v1 roles: `student`, `attendance_staff`, `system_admin`.
-   - Locks `churches.branch_code` once at least one Student ID has been issued for that branch.
-   - Enables Row Level Security (RLS) on every exposed table and restricts `qr_credentials` token hashes/encrypted payloads from direct client `SELECT`s.
-   - Provides `public.approve_student_and_issue_qr(...)` (callable only by `service_role`) to atomically allocate `{BRANCH_CODE}-{SEQUENCE}` and issue the student's QR credential upon admin approval.
-2. **`register-student`** (`POST /functions/v1/register-student`)
-   - Validates `fullName`, `email`, `password`, active `churchId`, `branchConfirmed`, and `privacyConsent`.
-   - Creates a Supabase Auth user, `profiles` row, and `pending` `students` row (with rollback on failure).
-3. **`login-student`** (`POST /functions/v1/login-student`)
-   - Accepts `studentId` (`BRANCHCODE-00001`) + `password` for approved, active students.
-   - Resolves the student's auth account server-side and returns a standard Supabase Auth session.
-   - Note: `attendance_staff` and `system_admin` sign in via standard Supabase Auth email + password.
-4. **`approve-student`** (`POST /functions/v1/approve-student`)
-   - Requires an active `system_admin` JWT.
-   - Approves or rejects a pending student registration; on approval, generates an opaque random QR token, hashes + encrypts it, calls `approve_student_and_issue_qr`, and emails the assigned Student ID via Resend (when `RESEND_API_KEY` is configured).
-5. **`admin-registrations`** (`GET /functions/v1/admin-registrations`)
-   - Requires an active System Administrator session and returns only pending student registrations for the admin review screen.
-6. **`20261204000002_student_portal_content.sql`**
-   - Adds events, announcements, and attendance records with student-scoped attendance reads and published-content policies.
-7. **`student-portal`** (`GET/PATCH /functions/v1/student-portal`)
-   - Returns only the authenticated student's identity, active QR credential, published events and announcements, and own attendance history.
-   - Saves only optional profile fields for the authenticated approved student. The local development server supports the same profile update contract.
+The existing schema keeps `approval_status`; self-registered students are marked approved by the trusted issuance RPC, with no administrator review. Student IDs use `{BRANCH_CODE}-{SEQUENCE}` with a minimum five-digit sequence.
 
-Event/announcement management, staff event assignments, and the staff attendance check-in workflow are not implemented yet; the student portal shows honest empty states until records are published/recorded.
+There is no event creation/publishing UI. Officer tools require an event already present in `events` with `status = 'published'`; without one, the dashboard shows an empty state.
 
-## Required Edge Function Secrets
+## Hosted registration requirements
 
-Configure these in Supabase (`Dashboard → Edge Functions → Secrets` or `supabase secrets set`):
+Set these in Supabase Edge Function secrets before deploying registration:
 
-- `QR_TOKEN_SECRET`: random secret (at least 16 characters; recommended 32+ bytes) used to encrypt permanent QR tokens at rest.
-- `RESEND_API_KEY` *(optional)*: API key for sending approval emails containing the assigned Student ID.
-- `RESEND_FROM_EMAIL` *(optional)*: verified sender address for Resend.
-- `ALLOWED_ORIGIN` *(optional)*: comma-separated frontend origins for CORS (e.g., `http://localhost:5173,https://your-site.pages.dev`).
+- `QR_TOKEN_SECRET`: random secret, at least 16 characters (32+ random bytes recommended), used to encrypt QR tokens at rest.
+- `RESEND_API_KEY`: Resend API key for sending the Student ID email.
+- `RESEND_FROM_EMAIL`: a sender address authorized by Resend (optional in code; configure for production).
+- `ALLOWED_ORIGIN`: optional comma-separated frontend origins.
 
+If email or QR secrets are missing, registration fails explicitly. Deploy the SQL migrations and Edge Functions before connecting the hosted frontend; source changes alone do not update Supabase.
 
-## Shared sign-in and staff accounts
+## Local verification
 
-- GET /functions/v1/account-session resolves the authenticated profile role for email sign-in and session restoration.
-- GET/POST /functions/v1/staff-accounts is restricted to active System Administrators. It lists staff accounts or creates an Auth user and attendance_staff profile, then records an audit event.
-- Students use Student ID/password; Attendance Staff and System Administrators use email/password on the shared sign-in page.
-- The staff portal currently confirms account access only. Event assignment and attendance scanning remain future work.
+From `sfc_backend/`, run `node --check local-dev-server.mjs` for syntax validation. From `sfc_frontend/`, run `npm run build`. The frontend uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for hosted Supabase, or defaults to the local server when absent.

@@ -58,21 +58,15 @@ function handleSignOut() {
 }
 
 function handleDownloadQr() {
-  const svg = qrContainerRef.value?.querySelector('svg')
-  if (!svg) return
-
-  const serializer = new XMLSerializer()
-  const svgString = serializer.serializeToString(svg)
-  const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
+  const canvas = qrContainerRef.value?.querySelector('canvas')
+  if (!canvas) return
 
   const link = document.createElement('a')
-  link.href = url
-  link.download = `${store.studentProfile.studentId || 'sfc-student'}-qr.svg`
+  link.href = canvas.toDataURL('image/png')
+  link.download = `${store.studentProfile.studentId || 'sfc-student'}-qr.png`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
   store.showToast('Downloaded your SFC QR code.')
 }
 
@@ -204,7 +198,7 @@ async function handleSaveProfile() {
               </div>
 
               <p class="text-sm leading-relaxed text-[#3A465E]">
-                Present this permanent QR code to SFC attendance staff at any event check-in. Your
+                Present this permanent QR code to SFC Officer at any event check-in. Your
                 code contains no personal details and works across all gatherings.
               </p>
 
@@ -368,7 +362,7 @@ async function handleSaveProfile() {
             No attendance records yet
           </h2>
           <p class="mt-1 text-sm text-[#647087]">
-            Once staff scan your QR pass at an SFC gathering, your check-in history will appear here.
+            Once an SFC Officer scans your QR pass at an SFC gathering, your check-in history will appear here.
           </p>
         </div>
       </section>
