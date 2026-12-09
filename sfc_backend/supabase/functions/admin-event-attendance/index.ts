@@ -1,31 +1,22 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { requireAuthenticatedRole, UUID_REGEX } from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
-import { createAdminClient, createAnonClient } from '../_shared/supabase.ts';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'GET') return jsonResponse(req, { error: 'Method not allowed.' }, 405);
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) return jsonResponse(req, { error: 'Authentication required.' }, 401);
-    const token = authHeader.slice(7).trim();
-    const caller = createAnonClient(authHeader);
-    const { data: { user }, error: authError } = await caller.auth.getUser(token);
-    if (authError || !user) return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
-
-    const admin = createAdminClient();
-    const { data: profile, error: profileError } = await admin.from('profiles')
-      .select('id, role, account_status').eq('id', user.id).maybeSingle();
-    if (profileError) throw profileError;
-    if (!profile || profile.role !== 'system_admin' || profile.account_status !== 'active') {
-      return jsonResponse(req, { error: 'System Administrator permission required.' }, 403);
-    }
+    const access = await requireAuthenticatedRole(
+      req,
+      ['system_admin'],
+      'System Administrator permission required.',
+    );
+    if (access instanceof Response) return access;
+    const { admin } = access;
 
     const eventId = new URL(req.url).searchParams.get('eventId')?.trim() ?? '';
-    if (!UUID_RE.test(eventId)) return jsonResponse(req, { error: 'Choose a valid event.' }, 400);
+    if (!UUID_REGEX.test(eventId)) return jsonResponse(req, { error: 'Choose a valid event.' }, 400);
     const { data: event, error: eventError } = await admin.from('events')
       .select('id, title').eq('id', eventId).maybeSingle();
     if (eventError) throw eventError;

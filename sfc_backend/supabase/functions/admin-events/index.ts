@@ -1,6 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { parseJsonObject, requireAuthenticatedRole, UUID_REGEX } from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
-import { createAdminClient, createAnonClient } from '../_shared/supabase.ts';
 
 interface EventRequest {
   eventId?: string;
@@ -13,31 +13,8 @@ interface EventRequest {
   status?: 'draft' | 'published' | 'cancelled';
 }
 
-type AdminAccess = Response | {
-  admin: ReturnType<typeof createAdminClient>;
-  profileId: string;
-};
-
-async function requireSystemAdmin(req: Request): Promise<AdminAccess> {
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) return jsonResponse(req, { error: 'Authentication required.' }, 401);
-  const caller = createAnonClient(authHeader);
-  const token = authHeader.slice(7).trim();
-  const { data: { user }, error: authError } = await caller.auth.getUser(token);
-  if (authError || !user) return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
-
-  const admin = createAdminClient();
-  const { data: profile, error } = await admin.from('profiles')
-    .select('id, role, account_status').eq('id', user.id).maybeSingle();
-  if (error) throw error;
-  if (!profile || profile.role !== 'system_admin' || profile.account_status !== 'active') {
-    return jsonResponse(req, { error: 'System Administrator permission required.' }, 403);
-  }
-  return { admin, profileId: profile.id };
-}
-
-function parseIso(value: string | undefined): string | null {
-  if (!value) return null;
+function parseIso(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
@@ -61,9 +38,14 @@ Deno.serve(async (req: Request) => {
   if (!['GET', 'POST', 'PATCH'].includes(req.method)) return jsonResponse(req, { error: 'Method not allowed.' }, 405);
 
   try {
-    const access = await requireSystemAdmin(req);
+    const access = await requireAuthenticatedRole(
+      req,
+      ['system_admin'],
+      'System Administrator permission required.',
+    );
     if (access instanceof Response) return access;
-    const { admin, profileId } = access;
+    const { admin, profile } = access;
+    const profileId = profile.id;
 
     if (req.method === 'GET') {
       const { data, error } = await admin.from('events')
@@ -73,17 +55,14 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { events: (data ?? []).map(mapEvent) });
     }
 
-    let body: EventRequest;
-    try { body = await req.json() as EventRequest; } catch {
-      return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
-    }
+    const body = await parseJsonObject<EventRequest>(req);
+    if (body instanceof Response) return body;
 
     if (req.method === 'PATCH') {
-      const eventId = body.eventId?.trim() ?? '';
+      const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
       const status = body.status;
       const validStatus = status === 'draft' || status === 'published' || status === 'cancelled';
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)
-        || !validStatus) {
+      if (!UUID_REGEX.test(eventId) || !validStatus) {
         return jsonResponse(req, { error: 'Choose a valid event and status.' }, 400);
       }
       const { data, error } = await admin.from('events').update({ status, updated_at: new Date().toISOString() })
@@ -101,12 +80,12 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { event: data });
     }
 
-    const title = body.title?.trim() ?? '';
-    const description = body.description?.trim() ?? '';
-    const category = body.category?.trim() || 'Fellowship';
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const category = typeof body.category === 'string' && body.category.trim() ? body.category.trim() : 'Fellowship';
     const startsAt = parseIso(body.startsAt);
     const endsAt = body.endsAt ? parseIso(body.endsAt) : null;
-    const location = body.location?.trim() ?? '';
+    const location = typeof body.location === 'string' ? body.location.trim() : '';
     const status = body.status === 'published' ? 'published' : 'draft';
     if (title.length < 2 || title.length > 160) return jsonResponse(req, { error: 'Event title must be 2 to 160 characters.' }, 400);
     if (description.length > 4000) return jsonResponse(req, { error: 'Event description must be 4,000 characters or fewer.' }, 400);
