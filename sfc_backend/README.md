@@ -46,6 +46,8 @@ Set these in Supabase Edge Function secrets before deploying registration:
 
 If email or QR secrets are missing, registration fails explicitly. Deploy the SQL migrations and Edge Functions before connecting the hosted frontend; source changes alone do not update Supabase.
 
+Supabase Auth manages password hashing; the application does not store passwords in its own tables. Student ID login allows four failed password attempts, then applies a 15-minute cooldown for that Student ID; a successful login clears the failed-attempt state. Hosted Supabase Auth rate limits remain a separate defense-in-depth control.
+
 ## Local verification
 
 From `sfc_backend/`, run `node --check local-dev-server.mjs` for syntax validation. From `sfc_frontend/`, run `npm run build`. The frontend uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for hosted Supabase, or defaults to the local server when absent.

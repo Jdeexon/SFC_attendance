@@ -181,6 +181,8 @@ Current roles:
 Security requirements:
 - Enable and test RLS for every exposed table; default to deny.
 - Students can never read another student's private profile or attendance.
+- Disabled accounts cannot read or update private records through the Data API; profile identity fields remain read-only.
+- Student ID login applies a 15-minute cooldown after four failed password attempts for that Student ID; successful login clears the counter.
 - Officers can only check in students for events whose status is published.
 - Users cannot grant themselves roles or change trusted ownership fields.
 - Validate authenticated caller, role, published-event status, and input inside Edge Functions/secure database functions.

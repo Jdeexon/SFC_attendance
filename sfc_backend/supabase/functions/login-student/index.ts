@@ -9,6 +9,20 @@ interface LoginStudentRequest {
 
 const STUDENT_ID_REGEX = /^[A-Z0-9]{2,12}-\d{5,}$/;
 
+function tooManyAttemptsResponse(req: Request, retryAfterSeconds: number): Response {
+  return new Response(JSON.stringify({
+    error: 'Sign-in is temporarily throttled. Please try again later.',
+    retryAfterSeconds,
+  }), {
+    status: 429,
+    headers: {
+      ...getCorsHeaders(req),
+      'Content-Type': 'application/json',
+      'Retry-After': String(retryAfterSeconds),
+    },
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: getCorsHeaders(req) });
@@ -18,17 +32,25 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(req, { error: 'Method not allowed.' }, 405);
   }
 
+  let body: LoginStudentRequest;
   try {
-    const body = (await req.json()) as LoginStudentRequest;
-    const studentNumber = body.studentId?.trim().toUpperCase() ?? '';
-    const password = body.password ?? '';
+    body = (await req.json()) as LoginStudentRequest;
+  } catch {
+    return jsonResponse(req, { error: 'Invalid request payload.' }, 400);
+  }
 
-    if (!STUDENT_ID_REGEX.test(studentNumber) || !password) {
-      return jsonResponse(req, { error: 'Invalid Student ID or password.' }, 401);
-    }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return jsonResponse(req, { error: 'Invalid request payload.' }, 400);
+  }
 
+  const studentNumber = typeof body.studentId === 'string' ? body.studentId.trim().toUpperCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!STUDENT_ID_REGEX.test(studentNumber) || !password) {
+    return jsonResponse(req, { error: 'Invalid Student ID or password.' }, 401);
+  }
+
+  try {
     const supabaseAdmin = createAdminClient();
-
     const { data: student, error: studentError } = await supabaseAdmin
       .from('students')
       .select(`
@@ -57,7 +79,12 @@ Deno.serve(async (req: Request) => {
       .eq('id', student.profile_id)
       .maybeSingle();
 
-    if (profileError || !profile) {
+    if (profileError) {
+      console.error('Student profile lookup error:', profileError);
+      return jsonResponse(req, { error: 'Unable to sign in right now. Please try again.' }, 500);
+    }
+
+    if (!profile || profile.role !== 'student') {
       return jsonResponse(req, { error: 'Invalid Student ID or password.' }, 401);
     }
 
@@ -73,21 +100,62 @@ Deno.serve(async (req: Request) => {
       student.profile_id,
     );
 
-    const email = authUserResult?.user?.email;
-    if (authUserError || !email) {
+    if (authUserError) throw authUserError;
+    const email = authUserResult.user?.email;
+    if (!email) {
       return jsonResponse(req, { error: 'Invalid Student ID or password.' }, 401);
     }
+
+    const { data: lockRows, error: lockError } = await supabaseAdmin.rpc('begin_student_login_attempt', {
+      p_student_number: studentNumber,
+    });
+    if (lockError) throw lockError;
+    const lockStatus = Array.isArray(lockRows) ? lockRows[0] : lockRows;
+    if (!lockStatus) throw new Error('Student login rate-limit status was not returned.');
+    if (lockStatus.is_locked) {
+      return tooManyAttemptsResponse(req, lockStatus.retry_after_seconds);
+    }
+
+    const releaseAttempt = async () => {
+      const { error } = await supabaseAdmin.rpc('release_student_login_attempt', {
+        p_student_number: studentNumber,
+      });
+      if (error) throw error;
+    };
 
     // Authenticate with anon client to mint standard Supabase Auth session tokens
     const supabaseAnon = createAnonClient();
-    const { data: signInData, error: signInError } = await supabaseAnon.auth.signInWithPassword({
-      email,
-      password,
+    const signInResult = await supabaseAnon.auth.signInWithPassword({ email, password }).catch(async (error) => {
+      await releaseAttempt();
+      throw error;
     });
+    const { data: signInData, error: signInError } = signInResult;
 
-    if (signInError || !signInData.session) {
+    if (signInError?.status === 400 || signInError?.status === 401) {
+      const { error: attemptError } = await supabaseAdmin.rpc('record_student_login_failure', {
+        p_student_number: studentNumber,
+      });
+      if (attemptError) throw attemptError;
       return jsonResponse(req, { error: 'Invalid Student ID or password.' }, 401);
     }
+    if (signInError?.status === 429) {
+      await releaseAttempt();
+      return jsonResponse(req, { error: 'Too many sign-in requests. Please retry shortly.' }, 429);
+    }
+    if (signInError) {
+      await releaseAttempt();
+      console.error('Student password verification failed:', signInError);
+      return jsonResponse(req, { error: 'Unable to sign in right now. Please try again.' }, 503);
+    }
+    if (!signInData.session) {
+      await releaseAttempt();
+      throw new Error('Student Auth did not return a session.');
+    }
+
+    const { error: clearAttemptsError } = await supabaseAdmin.rpc('clear_student_login_failures', {
+      p_student_number: studentNumber,
+    });
+    if (clearAttemptsError) throw clearAttemptsError;
 
     return jsonResponse(
       req,
@@ -116,6 +184,6 @@ Deno.serve(async (req: Request) => {
     );
   } catch (err) {
     console.error('Unexpected login-student error:', err);
-    return jsonResponse(req, { error: 'Invalid request payload.' }, 400);
+    return jsonResponse(req, { error: 'Unable to sign in right now. Please try again.' }, 500);
   }
 });

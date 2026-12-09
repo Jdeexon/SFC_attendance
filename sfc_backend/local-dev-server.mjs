@@ -23,6 +23,8 @@ const LOCAL_JWT_SECRET = process.env.LOCAL_JWT_SECRET || 'sfc-local-dev-session-
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STUDENT_ID_REGEX = /^[A-Z0-9]{2,12}-\d{5,}$/;
+const STUDENT_LOGIN_MAX_FAILURES = 4;
+const STUDENT_LOGIN_COOLDOWN_MS = 15 * 60 * 1000;
 
 const SEED_CHURCHES = [
   { name: '1st LPC', branch_code: '1LAG' },
@@ -192,6 +194,7 @@ function createInitialDb() {
       updated_at: now,
     })),
     students: [],
+    student_login_attempts: [],
     qr_credentials: [],
     events: [],
     attendance: [],
@@ -205,11 +208,46 @@ function loadDb() {
     saveDb(initial);
     return initial;
   }
-  return JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+  const db = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+  if (!Array.isArray(db.student_login_attempts)) db.student_login_attempts = [];
+  return db;
 }
 
 function saveDb(db) {
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
+}
+
+function studentLoginRetryAfter(db, studentNumber) {
+  const attempt = db.student_login_attempts.find((row) => row.student_number === studentNumber);
+  if (!attempt?.locked_until) return 0;
+  return Math.max(0, Math.ceil((Date.parse(attempt.locked_until) - Date.now()) / 1000));
+}
+
+function recordStudentLoginFailure(db, studentNumber) {
+  const now = Date.now();
+  let attempt = db.student_login_attempts.find((row) => row.student_number === studentNumber);
+  if (!attempt) {
+    attempt = { student_number: studentNumber, failed_attempts: 0, window_started_at: new Date(now).toISOString() };
+    db.student_login_attempts.push(attempt);
+  }
+
+  const windowStartedAt = Date.parse(attempt.window_started_at);
+  if (now - windowStartedAt >= STUDENT_LOGIN_COOLDOWN_MS) {
+    attempt.failed_attempts = 0;
+    attempt.window_started_at = new Date(now).toISOString();
+    attempt.locked_until = null;
+  }
+
+  attempt.failed_attempts += 1;
+  if (attempt.failed_attempts >= STUDENT_LOGIN_MAX_FAILURES) {
+    attempt.locked_until = new Date(now + STUDENT_LOGIN_COOLDOWN_MS).toISOString();
+  }
+}
+
+function clearStudentLoginFailures(db, studentNumber) {
+  db.student_login_attempts = db.student_login_attempts.filter(
+    (row) => row.student_number !== studentNumber,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -380,6 +418,13 @@ async function handleLoginStudent(req, res) {
   }
 
   const db = loadDb();
+  const retryAfterSeconds = studentLoginRetryAfter(db, studentNumber);
+  if (retryAfterSeconds > 0) {
+    return sendJson(res, req, 429, {
+      error: 'Too many incorrect sign-in attempts. Please try again later.',
+      retryAfterSeconds,
+    });
+  }
   const student = db.students.find((s) => s.student_number === studentNumber);
   if (!student || student.approval_status !== 'approved') {
     return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
@@ -387,7 +432,7 @@ async function handleLoginStudent(req, res) {
 
   const profile = db.profiles.find((p) => p.id === student.profile_id);
   const user = db.users.find((u) => u.id === student.profile_id);
-  if (!profile || !user) {
+  if (!profile || profile.role !== 'student' || !user) {
     return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
   }
 
@@ -398,8 +443,13 @@ async function handleLoginStudent(req, res) {
   }
 
   if (!verifyPassword(password, user.password_hash)) {
+    recordStudentLoginFailure(db, studentNumber);
+    saveDb(db);
     return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
   }
+
+  clearStudentLoginFailures(db, studentNumber);
+  saveDb(db);
 
   const church = db.churches.find((c) => c.id === student.church_id);
   const session = signLocalSessionToken(user.id, profile.role);
