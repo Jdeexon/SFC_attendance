@@ -11,6 +11,7 @@ import type {
   OfficerEvent,
   OfficerCheckInResult,
   AdminEvent,
+  AdminEventAttendance,
   UpcomingEvent,
 } from '@/types/sfc'
 
@@ -228,6 +229,12 @@ export const sfcApi = {
     await apiClient.post('/functions/v1/officer-accounts', payload)
   },
 
+  async getAdminEventAttendance(eventId: string): Promise<AdminEventAttendance[]> {
+    const { data } = await apiClient.get<{ attendance: AdminEventAttendance[] }>(
+      '/functions/v1/admin-event-attendance', { params: { eventId } },
+    )
+    return data.attendance
+  },
   async getAdminEvents(): Promise<AdminEvent[]> {
     const { data } = await apiClient.get<{ events: AdminEvent[] }>('/functions/v1/admin-events')
     return data.events

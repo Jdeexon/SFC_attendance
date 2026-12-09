@@ -118,6 +118,16 @@ export interface OfficerCheckInResult {
   checkedInAt: string
 }
 
+export interface AdminEventAttendance {
+  id: string
+  studentName: string
+  studentNumber: string
+  churchName: string
+  officerName: string
+  method: 'qr' | 'manual'
+  checkedInAt: string
+  status: 'present' | 'voided'
+}
 export interface AdminEvent {
   id: string
   title: string

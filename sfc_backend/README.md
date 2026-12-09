@@ -24,6 +24,7 @@ All three roles share `/signin`. There is no student approval/rejection screen. 
 - `student-portal`: returns the authenticated student's own profile, QR, published content, and attendance history.
 - `officer-accounts`: System Admin-only list/create endpoint for Officer accounts.
 - `admin-events`: System Admin-only event listing, creation (draft or published), and status changes; only published events appear to Officers.
+- `admin-event-attendance`: System Admin-only, read-only attendance for one selected event, including student/church details, checking Officer, timestamp, and QR/manual method.
 - `change-password`: System Admin-only password update that verifies the current password first.
 - `officer-attendance`: Officer-only published event listing and QR/manual check-in endpoint. It validates role/event/student, rejects duplicate attendance, records the checker and method, and writes an audit entry.
 - `20261205000002_officers_and_automatic_student_ids.sql`: converts prior `attendance_staff` profiles, constrains roles, removes broad System Admin RLS policies, scopes published-content reads, and adds service-role-only atomic Student ID/QR issuance.

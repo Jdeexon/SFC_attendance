@@ -621,6 +621,42 @@ async function handleAdminEvents(req, res) {
   return sendJson(res, req, 201, { event: mapLocalAdminEvent(event) });
 }
 
+async function handleAdminEventAttendance(req, res, url) {
+  const db = loadDb();
+  const caller = getAuthenticatedCaller(req, db);
+  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
+  if (caller.profile.role !== 'system_admin') {
+    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
+  }
+  if (req.method !== 'GET') return sendJson(res, req, 405, { error: 'Method not allowed.' });
+
+  const eventId = url.searchParams.get('eventId') || '';
+  if (!UUID_REGEX.test(eventId)) return sendJson(res, req, 400, { error: 'Choose a valid event.' });
+  const event = (db.events || []).find((item) => item.id === eventId);
+  if (!event) return sendJson(res, req, 404, { error: 'Event not found.' });
+
+  const attendance = (db.attendance || [])
+    .filter((row) => row.event_id === eventId)
+    .sort((a, b) => b.checked_in_at.localeCompare(a.checked_in_at))
+    .map((row) => {
+      const student = (db.students || []).find((item) => item.id === row.student_id);
+      const studentProfile = (db.profiles || []).find((item) => item.id === student?.profile_id);
+      const church = (db.churches || []).find((item) => item.id === student?.church_id);
+      const officer = (db.profiles || []).find((item) => item.id === row.checker_id);
+      return {
+        id: row.id,
+        studentName: studentProfile?.full_name || 'Unknown student',
+        studentNumber: student?.student_number || '',
+        churchName: church?.name || 'Unknown church',
+        officerName: officer?.full_name || 'Unknown Officer',
+        method: row.method,
+        checkedInAt: row.checked_in_at,
+        status: row.status,
+      };
+    });
+  return sendJson(res, req, 200, { event: { id: event.id, title: event.title }, attendance });
+}
+
 function mapLocalAdminEvent(event) {
   return {
     id: event.id, title: event.title, description: event.description ?? '',
@@ -874,6 +910,9 @@ export async function handleLocalDevRequest(req, res) {
     }
     if (['GET', 'POST', 'PATCH'].includes(req.method) && pathname === '/functions/v1/admin-events') {
       return await handleAdminEvents(req, res);
+    }
+    if (['GET', 'POST', 'PATCH'].includes(req.method) && pathname === '/functions/v1/admin-event-attendance') {
+      return await handleAdminEventAttendance(req, res, url);
     }
     if (req.method === 'POST' && pathname === '/functions/v1/change-password') {
       return await handleChangePassword(req, res);

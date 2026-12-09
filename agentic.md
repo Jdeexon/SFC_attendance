@@ -12,7 +12,7 @@ Current account roles are **student**, **sfc_officer**, and **system_admin**. Al
 ## Implemented role workflows
 
 - Replaced the broad `attendance_staff` concept with `sfc_officer`; old Supabase profiles are converted by migration `20261205000002_officers_and_automatic_student_ids.sql`, then the role constraint allows only the three roles above.
-- System Admin dashboard has exactly three menus: **Officer Accounts**, **Events**, and **Settings**. It can create/list Officers, create/publish/unpublish/cancel events, and change its own password after current-password verification. It has no student approval, branch management, broad account management, announcements, reports, attendance editing, or event deletion. Legacy `approve-student`, `admin-registrations`, and `staff-accounts` Edge Function URLs return HTTP 410; do not use them.
+- System Admin dashboard has exactly three menus: **Officer Accounts**, **Events**, and **Settings**. It can create/list Officers, create/publish/unpublish/cancel events, view each event's attendance, and change its own password after current-password verification. **View attendance** shows student name/ID, church, check-in timestamp, recording Officer, and QR or Manual method. Search matches student name, ID, or church; sorting is alphabetical by student name or church. The selected-event endpoint is System Admin-only and read-only. Admin still cannot edit attendance or delete events. Legacy `approve-student`, `admin-registrations`, and `staff-accounts` Edge Function URLs return HTTP 410; do not use them.
 - Student self-registration requires full name, syntactically valid email, password (8+ characters), active church, church-confirmation checkbox, and privacy consent. The backend creates the account, allocates the church sequence atomically, marks the student approved, and issues an opaque QR credential without admin review.
 - Hosted registration emails the permanent Student ID to the registration email using Resend. Students then sign in with that ID and their registration password. The email must be accessible; syntax validation cannot prove mailbox ownership.
 - Student QR passes are generated as real QR images with `qrcode`; PNG download uses the same opaque token scanned by Officers.
@@ -54,7 +54,7 @@ Current account roles are **student**, **sfc_officer**, and **system_admin**. Al
 - Local backend: `sfc_backend/local-dev-server.mjs`
 - Registration / login / portal: `sfc_backend/supabase/functions/register-student/`, `login-student/`, `student-portal/`
 - Officer endpoints: `sfc_backend/supabase/functions/officer-accounts/`, `officer-attendance/`
-- Admin endpoints: `sfc_backend/supabase/functions/admin-events/`, `change-password/`
+- Admin endpoints: `sfc_backend/supabase/functions/admin-events/`, `admin-event-attendance/` (selected event's read-only attendance and checker/method details), `change-password/`
 - Role and immediate ID migration: `sfc_backend/supabase/migrations/20261205000002_officers_and_automatic_student_ids.sql`
 - System Admin event RLS migration: `sfc_backend/supabase/migrations/20261205000004_system_admin_events.sql`
 

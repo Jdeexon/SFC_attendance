@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import {
@@ -13,7 +13,7 @@ import {
 import SfcEmblem from '@/components/SfcEmblem.vue'
 import { sfcApi } from '@/services/api'
 import { useSfcStore } from '@/stores/sfcStore'
-import type { AdminEvent } from '@/types/sfc'
+import type { AdminEvent, AdminEventAttendance } from '@/types/sfc'
 
 type AdminMenu = 'officers' | 'events' | 'settings'
 const store = useSfcStore()
@@ -26,6 +26,12 @@ const officerError = ref('')
 const officerSuccess = ref('')
 
 const events = ref<AdminEvent[]>([])
+const selectedEvent = ref<AdminEvent | null>(null)
+const eventAttendance = ref<AdminEventAttendance[]>([])
+const attendanceLoading = ref(false)
+const attendanceError = ref('')
+const attendanceSearch = ref('')
+const attendanceSort = ref<'name' | 'church'>('name')
 const eventsLoading = ref(false)
 const eventBusy = ref(false)
 const eventError = ref('')
@@ -76,6 +82,35 @@ async function loadEvents() {
     eventsLoading.value = false
   }
 }
+
+async function openEventAttendance(event: AdminEvent) {
+  selectedEvent.value = event
+  attendanceSearch.value = ''
+  attendanceSort.value = 'name'
+  attendanceError.value = ''
+  attendanceLoading.value = true
+  try {
+    eventAttendance.value = await sfcApi.getAdminEventAttendance(event.id)
+  } catch (cause) {
+    attendanceError.value = requestError(cause, 'Could not load attendance for this event.')
+    eventAttendance.value = []
+  } finally {
+    attendanceLoading.value = false
+  }
+}
+
+const filteredEventAttendance = computed(() => {
+  const query = attendanceSearch.value.trim().toLocaleLowerCase()
+  return eventAttendance.value
+    .filter((entry) => !query || [entry.studentName, entry.studentNumber, entry.churchName]
+      .some((value) => value.toLocaleLowerCase().includes(query)))
+    .sort((a, b) => {
+      const primary = attendanceSort.value === 'church'
+        ? a.churchName.localeCompare(b.churchName, undefined, { sensitivity: 'base' })
+        : a.studentName.localeCompare(b.studentName, undefined, { sensitivity: 'base' })
+      return primary || a.studentName.localeCompare(b.studentName, undefined, { sensitivity: 'base' })
+    })
+})
 
 async function createEvent() {
   eventError.value = ''
@@ -215,7 +250,23 @@ watch(activeMenu, (menu) => {
       </section>
 
       <section v-else-if="activeMenu === 'events'" class="mt-6 grid gap-7 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div class="rounded-xl border border-[#E7DECB] bg-white p-5 shadow-sm sm:p-7">
+        <div v-if="selectedEvent" class="rounded-xl border border-[#E7DECB] bg-white p-5 shadow-sm sm:p-7 xl:col-span-2">
+          <button type="button" class="mb-5 text-xs font-bold text-[#647087] underline" @click="selectedEvent = null">← Back to events</button>
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div><p class="text-xs font-bold uppercase tracking-[0.18em] text-[#9F7C30]">Event attendance</p><h2 class="mt-2 font-serif text-2xl font-semibold">{{ selectedEvent.title }}</h2><p class="mt-1 text-sm text-[#647087]">{{ formatDate(selectedEvent.startsAt) }}<span v-if="selectedEvent.location"> · {{ selectedEvent.location }}</span></p></div>
+            <span class="rounded-full bg-[#FAF7F0] px-3 py-1.5 text-xs font-bold text-[#3A465E]">{{ filteredEventAttendance.length }} {{ filteredEventAttendance.length === 1 ? 'record' : 'records' }}</span>
+          </div>
+          <div class="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+            <label class="sr-only" for="attendance-search">Search attendance by student name, ID, or church</label><input id="attendance-search" v-model="attendanceSearch" type="search" placeholder="Search student name, ID, or church" class="min-h-11 rounded-lg border border-[#E7DECB] px-4 text-sm focus:border-[#C8A24E] focus:outline-none" />
+            <label class="sr-only" for="attendance-sort">Sort attendance</label><select id="attendance-sort" v-model="attendanceSort" class="min-h-11 rounded-lg border border-[#E7DECB] bg-white px-3 text-sm focus:border-[#C8A24E] focus:outline-none"><option value="name">Student name (A–Z)</option><option value="church">Church (A–Z)</option></select>
+          </div>
+          <p v-if="attendanceError" role="alert" class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-[#8A3030]">{{ attendanceError }}</p>
+          <p v-else-if="attendanceLoading" class="mt-4 animate-pulse rounded-lg bg-[#FAF7F0] p-6 text-sm text-[#647087]">Loading attendance…</p>
+          <p v-else-if="!eventAttendance.length" class="mt-4 rounded-lg bg-[#FAF7F0] px-4 py-7 text-center text-sm text-[#647087]">No attendance has been recorded for this event yet.</p>
+          <p v-else-if="!filteredEventAttendance.length" class="mt-4 rounded-lg bg-[#FAF7F0] px-4 py-7 text-center text-sm text-[#647087]">No attendance matches this search.</p>
+          <div v-else class="mt-4 overflow-x-auto rounded-lg border border-[#E7DECB]"><table class="w-full min-w-[760px] text-left text-sm"><thead class="bg-[#FAF7F0] text-[10px] uppercase tracking-wider text-[#647087]"><tr><th class="px-4 py-3">Student</th><th class="px-4 py-3">Church</th><th class="px-4 py-3">Checked in</th><th class="px-4 py-3">Recorded by</th><th class="px-4 py-3">Method</th></tr></thead><tbody class="divide-y divide-[#E7DECB]"><tr v-for="entry in filteredEventAttendance" :key="entry.id"><td class="px-4 py-3"><p class="font-semibold">{{ entry.studentName }}</p><p class="mt-0.5 text-xs text-[#647087]">{{ entry.studentNumber }}</p></td><td class="px-4 py-3">{{ entry.churchName }}</td><td class="whitespace-nowrap px-4 py-3">{{ formatDate(entry.checkedInAt) }}</td><td class="px-4 py-3">{{ entry.officerName }}</td><td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase" :class="entry.method === 'qr' ? 'bg-[#287A55]/10 text-[#245F45]' : 'bg-[#FAF7F0] text-[#3A465E]'">{{ entry.method === 'qr' ? 'QR' : 'Manual' }}</span><span v-if="entry.status === 'voided'" class="ml-2 text-[10px] font-bold uppercase text-[#8A3030]">Voided</span></td></tr></tbody></table></div>
+        </div>
+        <div v-else class="rounded-xl border border-[#E7DECB] bg-white p-5 shadow-sm sm:p-7">
           <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#9F7C30]">Attendance schedule</p>
           <h2 class="mt-2 font-serif text-2xl font-semibold">Create event</h2>
           <p class="mt-2 text-sm text-[#647087]">Published events appear in the SFC Officer attendance selector.</p>
@@ -230,14 +281,14 @@ watch(activeMenu, (menu) => {
           </form>
         </div>
 
-        <div class="rounded-xl border border-[#E7DECB] bg-white p-5 shadow-sm sm:p-7">
+        <div v-if="!selectedEvent" class="rounded-xl border border-[#E7DECB] bg-white p-5 shadow-sm sm:p-7">
           <div class="flex items-center justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[0.18em] text-[#9F7C30]">Schedule</p><h2 class="mt-2 font-serif text-2xl font-semibold">Events</h2></div><button type="button" class="text-xs font-bold text-[#647087] underline" @click="loadEvents">Refresh</button></div>
           <div v-if="eventsLoading" class="mt-5 animate-pulse rounded-lg bg-[#FAF7F0] p-6 text-sm text-[#647087]">Loading events…</div>
           <p v-else-if="!events.length" class="mt-5 rounded-lg bg-[#FAF7F0] px-4 py-7 text-center text-sm text-[#647087]">No events created yet.</p>
           <ul v-else class="mt-4 divide-y divide-[#E7DECB]">
             <li v-for="event in events" :key="event.id" class="py-4">
               <div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><h3 class="font-semibold">{{ event.title }}</h3><p class="mt-1 text-xs text-[#647087]">{{ formatDate(event.startsAt) }}<span v-if="event.location"> · {{ event.location }}</span></p><p v-if="event.description" class="mt-2 text-sm text-[#647087]">{{ event.description }}</p></div><span class="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase" :class="event.status === 'published' ? 'bg-[#287A55]/10 text-[#245F45]' : event.status === 'cancelled' ? 'bg-red-50 text-[#8A3030]' : 'bg-[#FAF7F0] text-[#647087]'">{{ event.status }}</span></div>
-              <div class="mt-3 flex flex-wrap gap-2"><button v-if="event.status !== 'published' && event.status !== 'completed'" type="button" class="rounded-lg border border-[#E7DECB] px-3 py-2 text-xs font-bold hover:border-[#0B162C]" @click="changeEventStatus(event, 'published')">Publish for Officers</button><button v-if="event.status === 'published'" type="button" class="rounded-lg border border-[#E7DECB] px-3 py-2 text-xs font-bold hover:border-[#0B162C]" @click="changeEventStatus(event, 'draft')">Move to draft</button><button v-if="event.status !== 'cancelled' && event.status !== 'completed'" type="button" class="rounded-lg px-3 py-2 text-xs font-bold text-[#8A3030] hover:bg-red-50" @click="changeEventStatus(event, 'cancelled')">Cancel event</button></div>
+              <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="rounded-lg border border-[#0B162C] px-3 py-2 text-xs font-bold hover:bg-[#FAF7F0]" @click="openEventAttendance(event)">View attendance</button><button v-if="event.status !== 'published' && event.status !== 'completed'" type="button" class="rounded-lg border border-[#E7DECB] px-3 py-2 text-xs font-bold hover:border-[#0B162C]" @click="changeEventStatus(event, 'published')">Publish for Officers</button><button v-if="event.status === 'published'" type="button" class="rounded-lg border border-[#E7DECB] px-3 py-2 text-xs font-bold hover:border-[#0B162C]" @click="changeEventStatus(event, 'draft')">Move to draft</button><button v-if="event.status !== 'cancelled' && event.status !== 'completed'" type="button" class="rounded-lg px-3 py-2 text-xs font-bold text-[#8A3030] hover:bg-red-50" @click="changeEventStatus(event, 'cancelled')">Cancel event</button></div>
             </li>
           </ul>
         </div>

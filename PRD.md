@@ -8,7 +8,7 @@ A responsive web application for **Students for Christ (SFC)** to manage student
 
 The system includes a public information website, student portal, SFC Officer attendance dashboard, and a narrowly scoped System Admin dashboard.
 
-> **Current implemented scope (2026-12-05):** Students self-register and receive their Student ID by email without System Admin approval. The System Admin dashboard has three menus: Officer Accounts, Events, and Settings. Admins create Officers, create/publish events for Officer attendance, and change their own password. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that requires student approval is superseded by this policy.
+> **Current implemented scope (2026-12-09):** Students self-register and receive their Student ID by email without System Admin approval. The System Admin dashboard has three menus: Officer Accounts, Events, and Settings. Admins create Officers, create/publish events, inspect per-event attendance with student, church, check-in Officer, timestamp, and QR/Manual method, and change their own password. Attendance can be searched by student name/ID/church and sorted alphabetically by student or church; it remains read-only. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that requires student approval is superseded by this policy.
 
 ## 2. Goals
 

@@ -49,5 +49,8 @@ verify_jwt = true
 [functions.admin-events]
 verify_jwt = true
 
+[functions.admin-event-attendance]
+verify_jwt = true
+
 [functions.change-password]
 verify_jwt = true
