@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
-  DEMO_STUDENT_PROFILE,
   sfcApi,
 } from '@/services/api'
 import type {
@@ -15,6 +14,15 @@ import type {
   UpcomingEvent,
 } from '@/types/sfc'
 
+function emptyStudentProfile(): StudentProfile {
+  return {
+    studentId: '', fullName: '', churchName: '', branchCode: '', approvalStatus: 'pending',
+    fellowshipGroup: '', memberSince: '', qrToken: '', attendanceRate: 0, gatheringsAttended: 0,
+    phoneNumber: '', birthdate: '', schoolName: '', yearLevel: '',
+    emergencyContactName: '', emergencyContactPhone: '', lifeVerse: '', recentRecords: [],
+  }
+}
+
 export const useSfcStore = defineStore('sfc', () => {
   const isMobileMenuOpen = ref(false)
   const toastMessage = ref<string | null>(null)
@@ -23,9 +31,8 @@ export const useSfcStore = defineStore('sfc', () => {
   const isAuthenticated = ref(false)
   const accountRole = ref<AccountRole | null>(null)
   const accountName = ref('')
-  const isDemoSession = ref(false)
   const isLoadingAuth = ref(false)
-  const studentProfile = ref<StudentProfile>({ ...DEMO_STUDENT_PROFILE })
+  const studentProfile = ref<StudentProfile>(emptyStudentProfile())
   const upcomingEvents = ref<UpcomingEvent[]>([])
   const officerAccounts = ref<OfficerAccount[]>([])
 
@@ -143,7 +150,6 @@ export const useSfcStore = defineStore('sfc', () => {
         accountName.value = result.fullName
         officerAccounts.value = result.officerAccounts
         isAuthenticated.value = true
-        isDemoSession.value = false
         localStorage.setItem('sfc_account_role', result.role)
         if (payload.rememberMe) {
           localStorage.setItem('sfc_remembered_id', payload.identifier.trim())
@@ -159,7 +165,6 @@ export const useSfcStore = defineStore('sfc', () => {
       isAuthenticated.value = true
       accountRole.value = 'student'
       accountName.value = result.profile.fullName
-      isDemoSession.value = false
       localStorage.setItem('sfc_account_role', 'student')
       if (payload.rememberMe) {
         localStorage.setItem('sfc_remembered_id', payload.identifier.trim().toUpperCase())
@@ -180,7 +185,6 @@ export const useSfcStore = defineStore('sfc', () => {
       const session = await sfcApi.getAccountSession()
       accountRole.value = session.profile.role
       accountName.value = session.profile.fullName
-      isDemoSession.value = false
 
       if (session.profile.role === 'system_admin') {
         officerAccounts.value = await sfcApi.getOfficerAccounts()
@@ -198,7 +202,6 @@ export const useSfcStore = defineStore('sfc', () => {
       isAuthenticated.value = true
       accountRole.value = 'student'
       accountName.value = result.profile.fullName
-      isDemoSession.value = false
       return true
     } catch {
       localStorage.removeItem('sfc_access_token')
@@ -213,24 +216,14 @@ export const useSfcStore = defineStore('sfc', () => {
     }
   }
 
-  function enterDemoPreview() {
-    studentProfile.value = { ...DEMO_STUDENT_PROFILE }
-    upcomingEvents.value = []
-    isAuthenticated.value = true
-    accountRole.value = 'student'
-    accountName.value = DEMO_STUDENT_PROFILE.fullName
-    isDemoSession.value = true
-    showToast('Opened Student Dashboard preview (demo data).')
-  }
-
   async function updateOptionalProfile(details: StudentOptionalDetails) {
-    if (!isDemoSession.value) await sfcApi.updateStudentProfile(details)
+    await sfcApi.updateStudentProfile(details)
     studentProfile.value = { ...studentProfile.value, ...details }
-    showToast(isDemoSession.value ? 'Profile details updated in preview mode.' : 'Profile details saved.')
+    showToast('Profile details saved.')
   }
 
   async function refreshStudentPortal() {
-    if (isDemoSession.value || accountRole.value !== 'student') return
+    if (accountRole.value !== 'student') return
     const result = await sfcApi.getStudentPortal()
     studentProfile.value = result.profile
     upcomingEvents.value = result.events
@@ -244,12 +237,12 @@ export const useSfcStore = defineStore('sfc', () => {
 
   function logoutStudent() {
     upcomingEvents.value = []
+    studentProfile.value = emptyStudentProfile()
     localStorage.removeItem('sfc_access_token')
     localStorage.removeItem('sfc_account_role')
     isAuthenticated.value = false
     accountRole.value = null
     accountName.value = ''
-    isDemoSession.value = false
     officerAccounts.value = []
     showToast('Signed out of the SFC Portal.')
   }
@@ -260,7 +253,6 @@ export const useSfcStore = defineStore('sfc', () => {
     isAuthenticated,
     accountRole,
     accountName,
-    isDemoSession,
     isLoadingAuth,
     studentProfile,
     upcomingEvents,
@@ -272,7 +264,6 @@ export const useSfcStore = defineStore('sfc', () => {
     showToast,
     login,
     restoreSession,
-    enterDemoPreview,
     updateOptionalProfile,
     refreshStudentPortal,
     createOfficerAccount,

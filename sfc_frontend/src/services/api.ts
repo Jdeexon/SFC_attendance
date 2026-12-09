@@ -37,55 +37,6 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
-export const DEMO_STUDENT_PROFILE: StudentProfile = {
-  studentId: 'TPC-00001',
-  fullName: 'Hannah Grace Morales',
-  churchName: 'Tuguegarao',
-  branchCode: 'TPC',
-  approvalStatus: 'approved',
-  fellowshipGroup: 'Tuguegarao (Provisional)',
-  memberSince: 'August 2024',
-  qrToken: 'sfc_qr_demo_8f4c2b9a1e7d',
-  attendanceRate: 94,
-  gatheringsAttended: 32,
-  phoneNumber: '',
-  birthdate: '',
-  schoolName: '',
-  yearLevel: '',
-  emergencyContactName: '',
-  emergencyContactPhone: '',
-  lifeVerse: 'Colossians 3:23 — Whatever you do, work at it with all your heart, as working for the Lord.',
-  recentRecords: [
-    {
-      id: 'att-101',
-      eventName: 'SFC Weekly Fellowship & Word',
-      date: 'Nov 27, 2026',
-      category: 'Fellowship',
-      status: 'Checked in',
-      checkInTime: '5:24 PM',
-      method: 'qr',
-    },
-    {
-      id: 'att-102',
-      eventName: 'Midweek Scripture Study',
-      date: 'Nov 24, 2026',
-      category: 'Bible Study',
-      status: 'Checked in',
-      checkInTime: '4:02 PM',
-      method: 'qr',
-    },
-    {
-      id: 'att-103',
-      eventName: 'Lord’s Day Worship Service',
-      date: 'Nov 22, 2026',
-      category: 'Worship Service',
-      status: 'Served',
-      checkInTime: '9:15 AM',
-      method: 'manual',
-    },
-  ],
-}
-
 interface BackendLoginResponse {
   session: { access_token: string }
   profile: { id: string; fullName: string; role: string }

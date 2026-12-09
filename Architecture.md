@@ -3,7 +3,7 @@
 **Version:** 1.2  
 **Status:** Updated with confirmed v1 policies; provisional copy, photography, and church location details remain editable pending SFC approval.
 
-> **Implemented scope (2026-12-09):** Roles are Student, SFC Officer (`sfc_officer`), and System Admin (`system_admin`). Students self-register, receive an emailed Student ID and QR without admin review. The System Admin has Officer Accounts, Events, and Settings menus: create Officers, create/publish events, inspect attendance by event, and change their own password. The Student bottom menu's Events item is now Notifications, showing published events with clickable details and refreshing on entry and every 60 seconds while Notifications is open. Officers have only QR Scan and Manual Attendance for published events. Older broader role plans below are superseded.
+> **Implemented scope (2026-12-09):** Roles are Student, SFC Officer (`sfc_officer`), and System Admin (`system_admin`). Students self-register, receive an emailed Student ID and QR without admin review. The System Admin has Officer Accounts, Events, and Settings menus: create Officers, create/publish events, inspect attendance by event, and change their own password. The Student bottom menu's Events item is now Notifications, showing only published events with clickable details and refreshing on entry and every 60 seconds while Notifications is open. Dashboard user/event/attendance data comes from authenticated API/database responses; demo profile and attendance content were removed. Officers have only QR Scan and Manual Attendance for published events. Older broader role plans below are superseded.
 
 ## 1. System overview
 

@@ -57,16 +57,11 @@ async function handleSignIn() {
       formError.value =
         typeof apiError === 'string'
           ? apiError
-          : 'Could not reach the local backend. Start `sfc_backend` or use Demo Preview below.'
+          : 'Could not reach the local backend. Start `sfc_backend` and try again.'
     } else {
       formError.value = err instanceof Error ? err.message : 'Unable to sign in right now. Please try again.'
     }
   }
-}
-
-function handleDemoPreview() {
-  store.enterDemoPreview()
-  router.push({ name: 'student-dashboard' })
 }
 
 function handleForgotPassword() {
@@ -238,15 +233,7 @@ function handleForgotPassword() {
               <span>{{ store.isLoadingAuth ? 'Signing In...' : 'Sign In' }}</span>
             </button>
 
-            <div class="border-t border-[#E7DECB] pt-4 text-center">
-              <button
-                type="button"
-                @click="handleDemoPreview"
-                class="cursor-pointer text-xs font-semibold text-[#3A465E] underline decoration-[#C8A24E] underline-offset-4 transition-colors hover:text-[#0B162C]"
-              >
-                Preview Student Dashboard (Demo Data)
-              </button>
-            </div>
+
           </form>
           <p class="mt-5 text-center text-sm text-[#647087]">
             New to SFC?

@@ -37,7 +37,7 @@ const eventBusy = ref(false)
 const eventError = ref('')
 const eventSuccess = ref('')
 const eventForm = reactive({
-  title: '', category: 'Fellowship', description: '', startsAt: '', endsAt: '', location: '', publishNow: true,
+  title: '', category: '', description: '', startsAt: '', endsAt: '', location: '', publishNow: true,
 })
 
 const passwordForm = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
@@ -134,7 +134,7 @@ async function createEvent() {
       ? 'Event created and published. SFC Officers can select it for attendance.'
       : 'Event saved as a draft. Publish it when Officers should see it.'
     eventForm.title = ''
-    eventForm.category = 'Fellowship'
+    eventForm.category = ''
     eventForm.description = ''
     eventForm.startsAt = ''
     eventForm.endsAt = ''

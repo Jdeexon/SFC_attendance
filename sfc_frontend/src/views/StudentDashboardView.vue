@@ -57,7 +57,7 @@ watch(
 )
 
 async function refreshNotifications() {
-  if (notificationsLoading.value || store.isDemoSession) return
+  if (notificationsLoading.value) return
   notificationsLoading.value = true
   notificationsError.value = ''
   try {
@@ -81,7 +81,7 @@ watch(activeTab, (tab) => {
 
 onMounted(() => {
   notificationsRefreshTimer = window.setInterval(() => {
-    if (activeTab.value === 'notifications' && store.accountRole === 'student' && !store.isDemoSession) void refreshNotifications()
+    if (activeTab.value === 'notifications' && store.accountRole === 'student') void refreshNotifications()
   }, 60_000)
 })
 
@@ -158,13 +158,7 @@ async function handleSaveProfile() {
         </div>
       </div>
 
-      <!-- Demo Mode Banner -->
-      <div
-        v-if="store.isDemoSession"
-        class="border-t border-[#E7DECB] bg-[#FAF7F0] px-4 py-1.5 text-center text-xs text-[#3A465E]"
-      >
-        Preview mode with sample student data. Sign in with an approved Student ID when the backend is running.
-      </div>
+
     </header>
 
     <!-- Main Dashboard Content -->
@@ -266,7 +260,7 @@ async function handleSaveProfile() {
           <p class="mt-1 text-sm text-[#647087]">
             Events published by your System Admin appear here. You can open any event to read its details.
           </p>
-          <button type="button" :disabled="notificationsLoading || store.isDemoSession" @click="refreshNotifications" class="mt-3 min-h-10 rounded-lg border border-[#E7DECB] bg-white px-3 text-xs font-bold text-[#3A465E] disabled:opacity-50">{{ notificationsLoading ? 'Refreshing…' : 'Refresh notifications' }}</button>
+          <button type="button" :disabled="notificationsLoading" @click="refreshNotifications" class="mt-3 min-h-10 rounded-lg border border-[#E7DECB] bg-white px-3 text-xs font-bold text-[#3A465E] disabled:opacity-50">{{ notificationsLoading ? 'Refreshing…' : 'Refresh notifications' }}</button>
         </div>
 
         <p v-if="notificationsError" role="alert" class="rounded-lg bg-red-50 px-4 py-3 text-sm text-[#8A3030]">{{ notificationsError }}</p>
