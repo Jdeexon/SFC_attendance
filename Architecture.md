@@ -3,7 +3,7 @@
 **Version:** 1.2  
 **Status:** Updated with confirmed v1 policies; provisional copy, photography, and church location details remain editable pending SFC approval.
 
-> **Implemented scope (2026-12-05):** Roles are Student, SFC Officer (`sfc_officer`), and System Admin (`system_admin`). Students self-register, receive an emailed Student ID and QR without admin review. The System Admin has Officer Accounts, Events, and Settings menus: create Officers, create/publish events, and change their own password. Officers have only QR Scan and Manual Attendance for published events. Older broader role plans below are superseded.
+> **Implemented scope (2026-12-09):** Roles are Student, SFC Officer (`sfc_officer`), and System Admin (`system_admin`). Students self-register, receive an emailed Student ID and QR without admin review. The System Admin has Officer Accounts, Events, and Settings menus: create Officers, create/publish events, inspect attendance by event, and change their own password. The Student bottom menu's Events item is now Notifications, showing published events with clickable details and refreshing on entry and every 60 seconds while Notifications is open. Officers have only QR Scan and Manual Attendance for published events. Older broader role plans below are superseded.
 
 ## 1. System overview
 
@@ -65,7 +65,7 @@ sfc_frontend/
     features/
       public/
       auth/
-      students/            # dedicated Student Dashboard (/student) with horizontal bottom navbar (My QR, Events, History, Profile)
+      students/            # dedicated Student Dashboard (/student) with horizontal bottom navbar (My QR, Notifications, History, Profile)
       churches/
       events/
       attendance/
@@ -173,7 +173,7 @@ Use Supabase Auth and link each account to one application profile. Never store 
 - Students, SFC Officers, and System Admins use the same `/signin` page. Students enter Student ID + password; Officers and Admins enter email + password. The authenticated profile determines the role and destination.
 
 Current roles:
-- **Student:** own profile (including completing optional profile details after sign-in), QR credential actions permitted to the student, own attendance history, and published announcements.
+- **Student:** own profile (including completing optional profile details after sign-in), QR credential actions permitted to the student, own attendance history, published announcements, and published event notifications with read-only event detail view.
 - **SFC Officer:** only two dashboard menus: QR Scan and Manual Attendance. Can view published events and submit attendance for those events. No event management or other staff features.
 - **System Admin:** create/view SFC Officer accounts; create, publish, unpublish, and cancel events; change own password. No student approvals, branch management, broad account management, reports, announcements, or attendance editing.
 - **Public visitor:** public pages and registration entry point only; no private data access.

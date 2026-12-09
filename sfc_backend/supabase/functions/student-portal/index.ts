@@ -69,10 +69,9 @@ Deno.serve(async (req: Request) => {
     const qrSecret = Deno.env.get('QR_TOKEN_SECRET');
     if (qr && !qrSecret) throw new Error('QR_TOKEN_SECRET is not configured.');
 
-    const now = new Date().toISOString();
     const [eventsResult, announcementsResult, attendanceResult] = await Promise.all([
       admin.from('events').select('id, title, description, category, starts_at, ends_at, location')
-        .eq('status', 'published').gte('starts_at', now).order('starts_at', { ascending: true }),
+        .eq('status', 'published').order('updated_at', { ascending: false }).limit(100),
       admin.from('announcements').select('id, title, body, published_at')
         .eq('status', 'published').order('published_at', { ascending: false }),
       admin.from('attendance')

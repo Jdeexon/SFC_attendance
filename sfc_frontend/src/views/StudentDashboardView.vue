@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import axios from 'axios'
 import { useRouter } from 'vue-router'
 import {
+  ArrowLeft,
   Bell,
   CalendarDays,
   CheckCircle2,
@@ -19,12 +20,16 @@ import SfcEmblem from '@/components/SfcEmblem.vue'
 import QrCodeGraphic from '@/components/QrCodeGraphic.vue'
 import StudentBottomNav from '@/components/StudentBottomNav.vue'
 import { useSfcStore } from '@/stores/sfcStore'
-import type { StudentDashboardTab, StudentOptionalDetails } from '@/types/sfc'
+import type { StudentDashboardTab, StudentOptionalDetails, UpcomingEvent } from '@/types/sfc'
 
 const store = useSfcStore()
 const router = useRouter()
 
 const activeTab = ref<StudentDashboardTab>('qr')
+const selectedNotificationEvent = ref<UpcomingEvent | null>(null)
+const notificationsLoading = ref(false)
+const notificationsError = ref('')
+let notificationsRefreshTimer: number | undefined
 const qrContainerRef = ref<HTMLElement | null>(null)
 const isSavingProfile = ref(false)
 const profileError = ref<string | null>(null)
@@ -51,6 +56,39 @@ watch(
     profileForm.lifeVerse = next.lifeVerse
   },
 )
+
+async function refreshNotifications() {
+  if (notificationsLoading.value || store.isDemoSession) return
+  notificationsLoading.value = true
+  notificationsError.value = ''
+  try {
+    await store.refreshStudentPortal()
+    if (selectedNotificationEvent.value
+      && !store.upcomingEvents.some((event) => event.id === selectedNotificationEvent.value?.id)) {
+      selectedNotificationEvent.value = null
+    }
+  } catch (error) {
+    notificationsError.value = axios.isAxiosError(error) && typeof error.response?.data?.error === 'string'
+      ? error.response.data.error
+      : 'Notifications could not be refreshed. Check your connection and try again.'
+  } finally {
+    notificationsLoading.value = false
+  }
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'notifications') void refreshNotifications()
+})
+
+onMounted(() => {
+  notificationsRefreshTimer = window.setInterval(() => {
+    if (activeTab.value === 'notifications' && store.accountRole === 'student' && !store.isDemoSession) void refreshNotifications()
+  }, 60_000)
+})
+
+onUnmounted(() => {
+  if (notificationsRefreshTimer !== undefined) window.clearInterval(notificationsRefreshTimer)
+})
 
 function handleSignOut() {
   store.logoutStudent()
@@ -217,25 +255,37 @@ async function handleSaveProfile() {
         </div>
       </section>
 
-      <!-- TAB 2: EVENTS (& ANNOUNCEMENTS) -->
-      <section v-else-if="activeTab === 'events'" aria-labelledby="tab-events-heading" class="space-y-8">
+      <!-- TAB 2: NOTIFICATIONS -->
+      <section v-else-if="activeTab === 'notifications'" aria-labelledby="tab-notifications-heading" class="space-y-8">
         <div>
           <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-[#9F7C30]">
-            Schedule &amp; Updates
+            Published updates
           </p>
-          <h1 id="tab-events-heading" class="mt-1 font-serif text-2xl font-semibold text-[#0B162C] sm:text-3xl">
-            Upcoming Events
+          <h1 id="tab-notifications-heading" class="mt-1 font-serif text-2xl font-semibold text-[#0B162C] sm:text-3xl">
+            Notifications
           </h1>
           <p class="mt-1 text-sm text-[#647087]">
-            Bring your permanent QR code when attending any upcoming SFC gathering.
+            Events published by your System Admin appear here. You can open any event to read its details.
           </p>
+          <button type="button" :disabled="notificationsLoading || store.isDemoSession" @click="refreshNotifications" class="mt-3 min-h-10 rounded-lg border border-[#E7DECB] bg-white px-3 text-xs font-bold text-[#3A465E] disabled:opacity-50">{{ notificationsLoading ? 'Refreshing…' : 'Refresh notifications' }}</button>
         </div>
 
-        <div v-if="store.upcomingEvents.length" class="grid gap-4">
+        <p v-if="notificationsError" role="alert" class="rounded-lg bg-red-50 px-4 py-3 text-sm text-[#8A3030]">{{ notificationsError }}</p>
+
+<article v-if="selectedNotificationEvent" class="rounded-xl border border-[#E7DECB] bg-white p-5 sm:p-6">
+  <button type="button" class="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-[#647087] underline" @click="selectedNotificationEvent = null"><ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />Back to notifications</button>
+  <div class="mt-4 flex flex-wrap items-center justify-between gap-2"><span class="rounded-full bg-[#FAF7F0] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#9F7C30]">{{ selectedNotificationEvent.category }}</span><span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3A465E]"><CalendarDays class="h-3.5 w-3.5 text-[#9F7C30]" aria-hidden="true" />{{ selectedNotificationEvent.dateLabel }} · {{ selectedNotificationEvent.timeLabel }}</span></div>
+  <h2 class="mt-4 font-serif text-2xl font-semibold text-[#0B162C]">{{ selectedNotificationEvent.title }}</h2>
+  <p class="mt-3 whitespace-pre-line text-sm leading-relaxed text-[#3A465E]">{{ selectedNotificationEvent.description || 'No additional event details were provided.' }}</p>
+  <p v-if="selectedNotificationEvent.location" class="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#647087]"><MapPin class="h-4 w-4 text-[#9F7C30]" aria-hidden="true" />{{ selectedNotificationEvent.location }}</p>
+</article>
+
+        <p v-else-if="notificationsLoading && !store.upcomingEvents.length" role="status" class="rounded-xl bg-[#FAF7F0] p-4 text-sm text-[#647087]">Checking for published events…</p>
+        <div v-else-if="store.upcomingEvents.length" class="grid gap-4">
           <article
             v-for="event in store.upcomingEvents"
             :key="event.id"
-            class="rounded-xl border border-[#E7DECB] bg-white p-5 transition-colors hover:border-[#C8A24E]"
+            role="button" tabindex="0" :aria-label="`View details for ${event.title}`" @click="selectedNotificationEvent = event" @keydown.enter="selectedNotificationEvent = event" @keydown.space.prevent="selectedNotificationEvent = event" class="rounded-xl border border-[#E7DECB] bg-white transition-colors hover:border-[#C8A24E] focus-visible:outline-2 focus-visible:outline-[#C8A24E] cursor-pointer"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="rounded-full bg-[#FAF7F0] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#9F7C30]">
@@ -250,21 +300,22 @@ async function handleSaveProfile() {
               {{ event.title }}
             </h2>
             <p class="mt-1.5 text-sm leading-relaxed text-[#3A465E]">
-              {{ event.description }}
+              {{ event.description || 'Open to view event details.' }}
             </p>
             <p class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#647087]">
               <MapPin class="h-3.5 w-3.5 text-[#9F7C30]" aria-hidden="true" />
               {{ event.location }}
             </p>
+            <span class="mt-4 inline-block text-xs font-bold text-[#9F7C30]">Open event details →</span>
           </article>
         </div>
         <div v-else class="rounded-xl border border-dashed border-[#E7DECB] bg-[#FAF7F0] p-7 text-center">
           <CalendarDays class="mx-auto h-7 w-7 text-[#9F7C30]" aria-hidden="true" />
-          <h2 class="mt-3 font-serif text-lg font-semibold">No upcoming events</h2>
-          <p class="mt-1 text-sm text-[#647087]">New SFC gatherings will appear here when they are published.</p>
+          <h2 class="mt-3 font-serif text-lg font-semibold">No published events</h2>
+          <p class="mt-1 text-sm text-[#647087]">New events will appear here when your System Admin publishes them.</p>
         </div>
 
-        <!-- Announcements inside Events tab so bottom navbar stays clean -->
+        <!-- Published announcements remain in the notifications feed. -->
         <div class="space-y-4 border-t border-[#E7DECB] pt-6">
           <div class="flex items-center gap-2">
             <Bell class="h-4 w-4 text-[#9F7C30]" aria-hidden="true" />
@@ -540,6 +591,6 @@ async function handleSaveProfile() {
     </main>
 
     <!-- Fixed Horizontal Bottom Navigation Bar -->
-    <StudentBottomNav v-model:active-tab="activeTab" />
+    <StudentBottomNav v-model:active-tab="activeTab" :notification-count="store.upcomingEvents.length + store.announcements.length" />
   </div>
 </template>

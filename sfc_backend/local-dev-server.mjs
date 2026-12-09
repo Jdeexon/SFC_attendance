@@ -868,6 +868,23 @@ async function handleStudentPortal(req, res) {
         : null,
     },
     qrToken: activeQr ? decryptQrToken(activeQr.encrypted_token) : null,
+    upcomingEvents: (db.events || []).filter((event) => event.status === 'published')
+      .sort((a, b) => (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at)).slice(0, 100).map((event) => ({
+        id: event.id,
+        title: event.title,
+        description: event.description || '',
+        category: event.category || 'Fellowship',
+        dateLabel: new Date(event.starts_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }),
+        timeLabel: event.ends_at
+          ? `${new Date(event.starts_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} – ${new Date(event.ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+          : new Date(event.starts_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+        location: event.location || '',
+      })),
+    announcements: (db.announcements || []).filter((item) => item.status === 'published')
+      .sort((a, b) => (b.published_at || '').localeCompare(a.published_at || '')).map((item) => ({
+        id: item.id, title: item.title, summary: item.body || '',
+        publishedAt: item.published_at ? new Date(item.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '',
+      })),
   });
 }
 

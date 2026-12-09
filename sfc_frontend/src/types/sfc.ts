@@ -20,7 +20,7 @@ export interface MissionPillar {
   iconName: 'heart' | 'book' | 'church' | 'hands'
 }
 
-export type StudentDashboardTab = 'qr' | 'events' | 'history' | 'profile'
+export type StudentDashboardTab = 'qr' | 'notifications' | 'history' | 'profile'
 
 export interface AttendanceEntry {
   id: string
@@ -38,7 +38,7 @@ export interface UpcomingEvent {
   dateLabel: string
   timeLabel: string
   location: string
-  category: 'Fellowship' | 'Bible Study' | 'Worship Service' | 'Conference'
+  category: string
   description: string
 }
 

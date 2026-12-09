@@ -21,7 +21,7 @@ All three roles share `/signin`. There is no student approval/rejection screen. 
 - `register-student`: validates name, email syntax, password, active church, church checkbox, and privacy consent; creates the account; allocates an ID; issues QR credentials; sends the ID using Resend.
 - `login-student`: resolves Student ID/password into an Auth session.
 - `account-session`: returns role-aware session identity for Officer/Admin email login and restoration.
-- `student-portal`: returns the authenticated student's own profile, QR, published content, and attendance history.
+- `student-portal`: returns the authenticated student's own profile, QR, published content, and attendance history. Published events feed the student's **Notifications** menu and include details to open; it refreshes on entry and every 60 seconds while the Notifications menu is open.
 - `officer-accounts`: System Admin-only list/create endpoint for Officer accounts.
 - `admin-events`: System Admin-only event listing, creation (draft or published), and status changes; only published events appear to Officers.
 - `admin-event-attendance`: System Admin-only, read-only attendance for one selected event, including student/church details, checking Officer, timestamp, and QR/manual method.

@@ -13,6 +13,7 @@ Current account roles are **student**, **sfc_officer**, and **system_admin**. Al
 
 - Replaced the broad `attendance_staff` concept with `sfc_officer`; old Supabase profiles are converted by migration `20261205000002_officers_and_automatic_student_ids.sql`, then the role constraint allows only the three roles above.
 - System Admin dashboard has exactly three menus: **Officer Accounts**, **Events**, and **Settings**. It can create/list Officers, create/publish/unpublish/cancel events, view each event's attendance, and change its own password after current-password verification. **View attendance** shows student name/ID, church, check-in timestamp, recording Officer, and QR or Manual method. Search matches student name, ID, or church; sorting is alphabetical by student name or church. The selected-event endpoint is System Admin-only and read-only. Admin still cannot edit attendance or delete events. Legacy `approve-student`, `admin-registrations`, and `staff-accounts` Edge Function URLs return HTTP 410; do not use them.
+- Student bottom navigation labels the former Events tab **Notifications**. Published events appear as clickable cards; selecting one opens its schedule, category, location, and description. The feed refreshes on entry and every 60 seconds while Notifications is open, with a manual refresh button and published-item badge. The student portal endpoint returns up to 100 published events (including already-started/past events), most recently published/updated first; local development server follows the same behavior. Event publication still occurs through System Admin Events.
 - Student self-registration requires full name, syntactically valid email, password (8+ characters), active church, church-confirmation checkbox, and privacy consent. The backend creates the account, allocates the church sequence atomically, marks the student approved, and issues an opaque QR credential without admin review.
 - Hosted registration emails the permanent Student ID to the registration email using Resend. Students then sign in with that ID and their registration password. The email must be accessible; syntax validation cannot prove mailbox ownership.
 - Student QR passes are generated as real QR images with `qrcode`; PNG download uses the same opaque token scanned by Officers.
@@ -47,7 +48,7 @@ Current account roles are **student**, **sfc_officer**, and **system_admin**. Al
 - Backend setup/contracts: `sfc_backend/README.md`
 - Student registration: `sfc_frontend/src/views/RegisterView.vue`
 - Shared sign-in and role redirect: `sfc_frontend/src/views/SignInView.vue`, `sfc_frontend/src/router/index.ts`
-- Student dashboard and bottom navigation: `sfc_frontend/src/views/StudentDashboardView.vue`, `sfc_frontend/src/components/StudentBottomNav.vue`
+- Student dashboard and notifications bottom navigation: `sfc_frontend/src/views/StudentDashboardView.vue`, `sfc_frontend/src/components/StudentBottomNav.vue`
 - Officer dashboard: `sfc_frontend/src/views/OfficerDashboardView.vue`
 - Admin dashboard (Officer Accounts, Events, Settings): `sfc_frontend/src/views/AdminDashboardView.vue`
 - Frontend types/API/store: `sfc_frontend/src/types/sfc.ts`, `sfc_frontend/src/services/api.ts`, `sfc_frontend/src/stores/sfcStore.ts`

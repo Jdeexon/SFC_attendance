@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { CalendarDays, ClipboardCheck, QrCode, User } from 'lucide-vue-next'
+import { Bell, ClipboardCheck, QrCode, User } from 'lucide-vue-next'
 import type { StudentDashboardTab } from '@/types/sfc'
 
 interface Props {
   activeTab: StudentDashboardTab
+  notificationCount?: number
 }
 
-defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { notificationCount: 0 })
 
 const emit = defineEmits<{
   (e: 'update:activeTab', tab: StudentDashboardTab): void
@@ -18,7 +19,7 @@ const navItems: {
   icon: typeof QrCode
 }[] = [
   { id: 'qr', label: 'My QR', icon: QrCode },
-  { id: 'events', label: 'Events', icon: CalendarDays },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'history', label: 'History', icon: ClipboardCheck },
   { id: 'profile', label: 'Profile', icon: User },
 ]
@@ -36,6 +37,7 @@ const navItems: {
         type="button"
         @click="emit('update:activeTab', item.id)"
         :aria-current="activeTab === item.id ? 'page' : undefined"
+        :aria-label="item.id === 'notifications' ? `Notifications, ${props.notificationCount} published items` : item.label"
         class="relative flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C8A24E]"
         :class="
           activeTab === item.id
@@ -48,6 +50,7 @@ const navItems: {
           class="absolute inset-x-4 top-0 h-[2.5px] bg-[#C8A24E]"
           aria-hidden="true"
         />
+        <span v-if="item.id === 'notifications' && props.notificationCount > 0" class="absolute right-1/4 top-2 min-w-4 rounded-full bg-[#8A3030] px-1 text-[9px] font-bold leading-4 text-white" aria-hidden="true">{{ props.notificationCount > 99 ? '99+' : props.notificationCount }}</span>
         <component
           :is="item.icon"
           class="h-5 w-5 transition-colors"

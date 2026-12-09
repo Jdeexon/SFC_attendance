@@ -8,7 +8,7 @@ A responsive web application for **Students for Christ (SFC)** to manage student
 
 The system includes a public information website, student portal, SFC Officer attendance dashboard, and a narrowly scoped System Admin dashboard.
 
-> **Current implemented scope (2026-12-09):** Students self-register and receive their Student ID by email without System Admin approval. The System Admin dashboard has three menus: Officer Accounts, Events, and Settings. Admins create Officers, create/publish events, inspect per-event attendance with student, church, check-in Officer, timestamp, and QR/Manual method, and change their own password. Attendance can be searched by student name/ID/church and sorted alphabetically by student or church; it remains read-only. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that requires student approval is superseded by this policy.
+> **Current implemented scope (2026-12-09):** Students self-register and receive their Student ID by email without System Admin approval. The System Admin dashboard has three menus: Officer Accounts, Events, and Settings. Admins create Officers, create/publish events, inspect per-event attendance with student, church, check-in Officer, timestamp, and QR/Manual method, and change their own password. Attendance can be searched by student name/ID/church and sorted alphabetically by student or church; it remains read-only. The Student Dashboard's bottom menu labels the Events feed **Notifications**; published events appear there, can be opened for details, refresh when the menu opens, and poll every 60 seconds while Notifications is open. SFC Officers only have QR Scan and Manual Attendance menus. Older roadmap text below that requires student approval is superseded by this policy.
 
 ## 2. Goals
 
@@ -131,9 +131,9 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 
 ### 4.5 Student dashboard (portal)
 
-- Dedicated Student Dashboard route (`/student`) with a fixed **horizontal bottom navigation bar** containing four short menu items: **My QR**, **Events**, **History**, and **Profile**.
+- Dedicated Student Dashboard route (`/student`) with a fixed **horizontal bottom navigation bar** containing four short menu items: **My QR**, **Notifications**, **History**, and **Profile**.
 - **My QR:** View/download own permanent QR code and Student ID (`BRANCHCODE-00001`).
-- **Events:** View upcoming SFC events and published SFC announcements.
+- **Notifications:** View published SFC events and published announcements. Students can open an event notification to read its full event details. Published event updates refresh when the menu opens and every 60 seconds while Notifications remains open.
 - **History:** View own attendance history.
 - **Profile:** View read-only identity fields (Full Name, Student ID, Church Branch) and complete/update optional profile fields after sign-in.
 - No access to other students' records.

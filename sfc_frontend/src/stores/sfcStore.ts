@@ -234,6 +234,14 @@ export const useSfcStore = defineStore('sfc', () => {
     showToast(isDemoSession.value ? 'Profile details updated in preview mode.' : 'Profile details saved.')
   }
 
+  async function refreshStudentPortal() {
+    if (isDemoSession.value || accountRole.value !== 'student') return
+    const result = await sfcApi.getStudentPortal()
+    studentProfile.value = result.profile
+    upcomingEvents.value = result.events
+    announcements.value = result.announcements
+  }
+
   async function createOfficerAccount(payload: { fullName: string; email: string; password: string }) {
     await sfcApi.createOfficerAccount(payload)
     officerAccounts.value = await sfcApi.getOfficerAccounts()
@@ -272,6 +280,7 @@ export const useSfcStore = defineStore('sfc', () => {
     restoreSession,
     enterDemoPreview,
     updateOptionalProfile,
+    refreshStudentPortal,
     createOfficerAccount,
     logoutStudent,
   }

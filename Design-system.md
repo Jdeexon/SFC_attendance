@@ -7,7 +7,7 @@
 
 Design a welcoming, trustworthy, Christ-centered experience for **Students for Christ (SFC)**. The product includes a public information website and secure tools for students, SFC Officers, and System Admins. SFC is a Christian student organization/community, not a campus youth ministry.
 
-> **Current role boundary (2026-12-09):** Student registration immediately issues and emails the Student ID without admin approval. System Admin has three menus: Officer Accounts, Events, and Settings (change own password). In Events, an Admin can open an event to see its attendance table, including student, church, check-in time, recording Officer, and QR/Manual method; provide name/ID/church search and alphabetical student/church sorting. Officer has exactly two bottom-bar menus: QR Scan and Manual Attendance. Both use published events. These current permissions supersede older screen directions below.
+> **Current role boundary (2026-12-09):** Student registration immediately issues and emails the Student ID without admin approval. The Student bottom bar has My QR, Notifications, History, and Profile. Notifications show published events; students can open a card for event details, and the feed refreshes when opened and every 60 seconds while Notifications is active. System Admin has three menus: Officer Accounts, Events, and Settings (change own password). In Events, an Admin can open an event to see its attendance table, including student, church, check-in time, recording Officer, and QR/Manual method; provide name/ID/church search and alphabetical student/church sorting. Officer has exactly two bottom-bar menus: QR Scan and Manual Attendance. Both use published events. These current permissions supersede older screen directions below.
 
 **Three-fold motto**
 - Church Centered Life — fellowship, serving the church, and living faith in community.
@@ -94,7 +94,7 @@ The current photography in `public/images/`, vision/mission/motto copy, and chur
 - Students sign in using their emailed Student ID (`BRANCHCODE-00001`) and password, then redirect to their dedicated Student Dashboard (`/student`).
 - **Student Dashboard Navigation:** Fixed **horizontal bottom navigation bar** with four concise items:
   - **My QR** — Permanent QR pass, Student ID, branch badge, and QR download.
-  - **Events** — Upcoming SFC events and published community announcements.
+  - **Notifications** — Published SFC events and community announcements. Event cards open to show full date, time, location, category, and description.
   - **History** — Personal attendance history and summary stats.
   - **Profile** — Read-only identity fields visually distinct from editable optional profile fields.
 - Never show another student's private data, and leave bottom safe-area padding so content and toasts never hide behind the bottom bar.
