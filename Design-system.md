@@ -94,7 +94,7 @@ The current photography in `public/images/`, vision/mission/motto copy, and chur
 - Students sign in using their emailed Student ID (`BRANCHCODE-00001`) and password, then redirect to their dedicated Student Dashboard (`/student`).
 - **Student Dashboard Navigation:** Fixed **horizontal bottom navigation bar** with four concise items:
   - **My QR** — Permanent QR pass, Student ID, branch badge, and QR download.
-  - **Notifications** — Published SFC events and community announcements. Event cards open to show full date, time, location, category, and description.
+  - **Notifications** — Only published SFC events created by System Admin; no demo/sample notifications are shown. Event cards open to show full date, time, location, category, and description.
   - **History** — Personal attendance history and summary stats.
   - **Profile** — Read-only identity fields visually distinct from editable optional profile fields.
 - Never show another student's private data, and leave bottom safe-area padding so content and toasts never hide behind the bottom bar.

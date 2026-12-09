@@ -37,7 +37,7 @@ const navItems: {
         type="button"
         @click="emit('update:activeTab', item.id)"
         :aria-current="activeTab === item.id ? 'page' : undefined"
-        :aria-label="item.id === 'notifications' ? `Notifications, ${props.notificationCount} published items` : item.label"
+        :aria-label="item.id === 'notifications' ? `Notifications, ${props.notificationCount} published events` : item.label"
         class="relative flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C8A24E]"
         :class="
           activeTab === item.id

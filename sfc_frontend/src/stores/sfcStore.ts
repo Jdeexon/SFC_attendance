@@ -1,14 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
-  DEMO_ANNOUNCEMENTS,
   DEMO_STUDENT_PROFILE,
-  DEMO_UPCOMING_EVENTS,
   sfcApi,
 } from '@/services/api'
 import type {
   AccountRole,
-  AnnouncementItem,
   LoginPayload,
   MissionPillar,
   MottoPillar,
@@ -29,8 +26,7 @@ export const useSfcStore = defineStore('sfc', () => {
   const isDemoSession = ref(false)
   const isLoadingAuth = ref(false)
   const studentProfile = ref<StudentProfile>({ ...DEMO_STUDENT_PROFILE })
-  const upcomingEvents = ref<UpcomingEvent[]>([...DEMO_UPCOMING_EVENTS])
-  const announcements = ref<AnnouncementItem[]>([...DEMO_ANNOUNCEMENTS])
+  const upcomingEvents = ref<UpcomingEvent[]>([])
   const officerAccounts = ref<OfficerAccount[]>([])
 
   // Central Identity: Three-Fold Motto
@@ -160,7 +156,6 @@ export const useSfcStore = defineStore('sfc', () => {
       const result = await sfcApi.loginStudent(payload)
       studentProfile.value = result.profile
       upcomingEvents.value = result.events
-      announcements.value = result.announcements
       isAuthenticated.value = true
       accountRole.value = 'student'
       accountName.value = result.profile.fullName
@@ -200,7 +195,6 @@ export const useSfcStore = defineStore('sfc', () => {
       const result = await sfcApi.getStudentPortal()
       studentProfile.value = result.profile
       upcomingEvents.value = result.events
-      announcements.value = result.announcements
       isAuthenticated.value = true
       accountRole.value = 'student'
       accountName.value = result.profile.fullName
@@ -221,6 +215,7 @@ export const useSfcStore = defineStore('sfc', () => {
 
   function enterDemoPreview() {
     studentProfile.value = { ...DEMO_STUDENT_PROFILE }
+    upcomingEvents.value = []
     isAuthenticated.value = true
     accountRole.value = 'student'
     accountName.value = DEMO_STUDENT_PROFILE.fullName
@@ -239,7 +234,6 @@ export const useSfcStore = defineStore('sfc', () => {
     const result = await sfcApi.getStudentPortal()
     studentProfile.value = result.profile
     upcomingEvents.value = result.events
-    announcements.value = result.announcements
   }
 
   async function createOfficerAccount(payload: { fullName: string; email: string; password: string }) {
@@ -249,6 +243,7 @@ export const useSfcStore = defineStore('sfc', () => {
   }
 
   function logoutStudent() {
+    upcomingEvents.value = []
     localStorage.removeItem('sfc_access_token')
     localStorage.removeItem('sfc_account_role')
     isAuthenticated.value = false
@@ -269,7 +264,6 @@ export const useSfcStore = defineStore('sfc', () => {
     isLoadingAuth,
     studentProfile,
     upcomingEvents,
-    announcements,
     officerAccounts,
     mottoPillars,
     visionStatement,

@@ -133,14 +133,14 @@ Current confirmed church roster (each branch starts at sequence 1; Student IDs u
 
 - Dedicated Student Dashboard route (`/student`) with a fixed **horizontal bottom navigation bar** containing four short menu items: **My QR**, **Notifications**, **History**, and **Profile**.
 - **My QR:** View/download own permanent QR code and Student ID (`BRANCHCODE-00001`).
-- **Notifications:** View published SFC events and published announcements. Students can open an event notification to read its full event details. Published event updates refresh when the menu opens and every 60 seconds while Notifications remains open.
+- **Notifications:** View only published SFC events created by System Admin. Students can open an event notification to read its full event details. Published event updates refresh when the menu opens and every 60 seconds while Notifications remains open.
 - **History:** View own attendance history.
 - **Profile:** View read-only identity fields (Full Name, Student ID, Church Branch) and complete/update optional profile fields after sign-in.
 - No access to other students' records.
 
-### 4.6 Announcements (student display only in current app)
+### 4.6 Announcements (future student feature)
 
-- Students can view published announcements inside the portal. Admin announcement authoring is not in current scope.
+- Student Notifications currently displays published events only. Announcements can be added as a separate future feature; Admin announcement authoring is not in current scope.
 
 ### 4.7 System Admin dashboard (current implementation)
 

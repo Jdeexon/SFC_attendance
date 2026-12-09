@@ -1,7 +1,6 @@
 import axios from 'axios'
 import type {
   AccountRole,
-  AnnouncementItem,
   ChurchBranch,
   LoginPayload,
   RegisterStudentPayload,
@@ -87,53 +86,6 @@ export const DEMO_STUDENT_PROFILE: StudentProfile = {
   ],
 }
 
-export const DEMO_UPCOMING_EVENTS: UpcomingEvent[] = [
-  {
-    id: 'evt-201',
-    title: 'SFC Weekly Fellowship & Word',
-    dateLabel: 'Friday, Dec 11, 2026',
-    timeLabel: '5:30 PM – 7:30 PM',
-    location: 'Main Fellowship Hall (Provisional)',
-    category: 'Fellowship',
-    description: 'Worship, Scripture teaching, and small-group prayer across participating churches.',
-  },
-  {
-    id: 'evt-202',
-    title: 'Midweek Bible Study',
-    dateLabel: 'Wednesday, Dec 16, 2026',
-    timeLabel: '4:00 PM – 5:30 PM',
-    location: 'Study Room B (Provisional)',
-    category: 'Bible Study',
-    description: 'Interactive study on Colossians 1–3. Bring your Bible and notebook.',
-  },
-  {
-    id: 'evt-203',
-    title: 'Year-End Student Thanksgiving Gathering',
-    dateLabel: 'Saturday, Dec 19, 2026',
-    timeLabel: '2:00 PM – 6:00 PM',
-    location: 'To be announced',
-    category: 'Conference',
-    description: 'Joint fellowship and testimonies from all active SFC church branches.',
-  },
-]
-
-export const DEMO_ANNOUNCEMENTS: AnnouncementItem[] = [
-  {
-    id: 'ann-101',
-    title: 'Bring Your Permanent QR Pass to All Gatherings',
-    publishedAt: 'Dec 4, 2026',
-    summary:
-      'Your single permanent QR code works across every SFC event. Save a copy to your phone or open the My QR tab at check-in.',
-  },
-  {
-    id: 'ann-102',
-    title: 'Complete Your Optional Student Profile Details',
-    publishedAt: 'Dec 2, 2026',
-    summary:
-      'Update your contact number, school/year level, and emergency contact inside the Profile tab so coordinators can reach you.',
-  },
-]
-
 interface BackendLoginResponse {
   session: { access_token: string }
   profile: { id: string; fullName: string; role: string }
@@ -163,7 +115,6 @@ interface BackendPortalResponse {
   }
   qrToken: string | null
   upcomingEvents?: UpcomingEvent[]
-  announcements?: AnnouncementItem[]
   attendanceHistory?: StudentProfile['recentRecords']
 }
 
@@ -288,7 +239,6 @@ export const sfcApi = {
     profile: StudentProfile
     token: string
     events: UpcomingEvent[]
-    announcements: AnnouncementItem[]
   }> {
     const studentId = payload.identifier.trim().toUpperCase()
     const { data: loginData } = await apiClient.post<BackendLoginResponse>(
@@ -310,16 +260,14 @@ export const sfcApi = {
       token,
       profile: mapStudentPortal(portalData),
       events: portalData.upcomingEvents ?? [],
-      announcements: portalData.announcements ?? [],
     }
   },
 
-  async getStudentPortal(): Promise<{ profile: StudentProfile; events: UpcomingEvent[]; announcements: AnnouncementItem[] }> {
+  async getStudentPortal(): Promise<{ profile: StudentProfile; events: UpcomingEvent[] }> {
     const { data } = await apiClient.get<BackendPortalResponse>('/functions/v1/student-portal')
     return {
       profile: mapStudentPortal(data),
       events: data.upcomingEvents ?? [],
-      announcements: data.announcements ?? [],
     }
   },
 

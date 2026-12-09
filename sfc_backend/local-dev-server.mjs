@@ -880,11 +880,6 @@ async function handleStudentPortal(req, res) {
           : new Date(event.starts_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
         location: event.location || '',
       })),
-    announcements: (db.announcements || []).filter((item) => item.status === 'published')
-      .sort((a, b) => (b.published_at || '').localeCompare(a.published_at || '')).map((item) => ({
-        id: item.id, title: item.title, summary: item.body || '',
-        publishedAt: item.published_at ? new Date(item.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '',
-      })),
   });
 }
 

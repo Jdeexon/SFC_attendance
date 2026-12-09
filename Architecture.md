@@ -173,7 +173,7 @@ Use Supabase Auth and link each account to one application profile. Never store 
 - Students, SFC Officers, and System Admins use the same `/signin` page. Students enter Student ID + password; Officers and Admins enter email + password. The authenticated profile determines the role and destination.
 
 Current roles:
-- **Student:** own profile (including completing optional profile details after sign-in), QR credential actions permitted to the student, own attendance history, published announcements, and published event notifications with read-only event detail view.
+- **Student:** own profile (including completing optional profile details after sign-in), QR credential actions permitted to the student, own attendance history, and published event notifications with read-only event detail view. The portal returns only published events for this feed.
 - **SFC Officer:** only two dashboard menus: QR Scan and Manual Attendance. Can view published events and submit attendance for those events. No event management or other staff features.
 - **System Admin:** create/view SFC Officer accounts; create, publish, unpublish, and cancel events; change own password. No student approvals, branch management, broad account management, reports, announcements, or attendance editing.
 - **Public visitor:** public pages and registration entry point only; no private data access.

@@ -69,18 +69,15 @@ Deno.serve(async (req: Request) => {
     const qrSecret = Deno.env.get('QR_TOKEN_SECRET');
     if (qr && !qrSecret) throw new Error('QR_TOKEN_SECRET is not configured.');
 
-    const [eventsResult, announcementsResult, attendanceResult] = await Promise.all([
+    const [eventsResult, attendanceResult] = await Promise.all([
       admin.from('events').select('id, title, description, category, starts_at, ends_at, location')
         .eq('status', 'published').order('updated_at', { ascending: false }).limit(100),
-      admin.from('announcements').select('id, title, body, published_at')
-        .eq('status', 'published').order('published_at', { ascending: false }),
       admin.from('attendance')
         .select('id, checked_in_at, method, status, event:events(title, category)')
         .eq('student_id', student.id).eq('status', 'present')
         .order('checked_in_at', { ascending: false }),
     ]);
     if (eventsResult.error) throw eventsResult.error;
-    if (announcementsResult.error) throw announcementsResult.error;
     if (attendanceResult.error) throw attendanceResult.error;
 
     const formatDate = (value: string) => new Intl.DateTimeFormat('en-US', {
@@ -97,12 +94,6 @@ Deno.serve(async (req: Request) => {
       dateLabel: formatDate(event.starts_at),
       timeLabel: event.ends_at ? `${formatTime(event.starts_at)} – ${formatTime(event.ends_at)}` : formatTime(event.starts_at),
       location: event.location,
-    }));
-    const announcements = (announcementsResult.data ?? []).map((announcement) => ({
-      id: announcement.id,
-      title: announcement.title,
-      summary: announcement.body,
-      publishedAt: announcement.published_at ? formatDate(announcement.published_at) : '',
     }));
     const attendanceHistory = (attendanceResult.data ?? []).map((record) => {
       const event = Array.isArray(record.event) ? record.event[0] : record.event;
@@ -135,7 +126,6 @@ Deno.serve(async (req: Request) => {
       },
       qrToken: qr && qrSecret ? await decryptQrToken(qr.encrypted_token, qrSecret) : null,
       upcomingEvents,
-      announcements,
       attendanceHistory,
     });
   } catch (error) {

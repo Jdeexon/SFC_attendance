@@ -4,7 +4,6 @@ import axios from 'axios'
 import { useRouter } from 'vue-router'
 import {
   ArrowLeft,
-  Bell,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -315,32 +314,6 @@ async function handleSaveProfile() {
           <p class="mt-1 text-sm text-[#647087]">New events will appear here when your System Admin publishes them.</p>
         </div>
 
-        <!-- Published announcements remain in the notifications feed. -->
-        <div class="space-y-4 border-t border-[#E7DECB] pt-6">
-          <div class="flex items-center gap-2">
-            <Bell class="h-4 w-4 text-[#9F7C30]" aria-hidden="true" />
-            <h2 class="font-serif text-xl font-semibold text-[#0B162C]">
-              Announcements
-            </h2>
-          </div>
-
-          <div v-if="store.announcements.length" class="space-y-3">
-            <article
-              v-for="item in store.announcements"
-              :key="item.id"
-              class="rounded-xl border border-[#E7DECB] bg-[#FAF7F0] p-4"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-semibold text-[#0B162C]">{{ item.title }}</h3>
-                <span class="text-xs text-[#647087]">{{ item.publishedAt }}</span>
-              </div>
-              <p class="mt-1.5 text-sm leading-relaxed text-[#3A465E]">
-                {{ item.summary }}
-              </p>
-            </article>
-          </div>
-          <p v-else class="rounded-xl bg-[#FAF7F0] p-4 text-sm text-[#647087]">There are no published announcements right now.</p>
-        </div>
       </section>
 
       <!-- TAB 3: HISTORY -->
@@ -591,6 +564,6 @@ async function handleSaveProfile() {
     </main>
 
     <!-- Fixed Horizontal Bottom Navigation Bar -->
-    <StudentBottomNav v-model:active-tab="activeTab" :notification-count="store.upcomingEvents.length + store.announcements.length" />
+    <StudentBottomNav v-model:active-tab="activeTab" :notification-count="store.upcomingEvents.length" />
   </div>
 </template>

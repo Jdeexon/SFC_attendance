@@ -42,13 +42,6 @@ export interface UpcomingEvent {
   description: string
 }
 
-export interface AnnouncementItem {
-  id: string
-  title: string
-  publishedAt: string
-  summary: string
-}
-
 export interface StudentOptionalDetails {
   phoneNumber: string
   birthdate: string
