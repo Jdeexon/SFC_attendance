@@ -2,7 +2,32 @@
 
 @theme {
   --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* Redesigned App Tokens */
+  --color-navy: #0B1220;
+  --color-navy-deep: #070C18;
+  --color-navy-card: #111A2E;
+  --color-navy-cam: #16213A;
+  --color-navy-line: #2C3A5E;
+  --color-gold: #F2C66D;
+  --color-gold-text: #8A6420;
+  --color-cream: #F4F2EC;
+  --color-muted: #5B6478;
+  --color-muted-dark: #AEB7CC;
+  --color-success: #1A7A4A;
+  --color-success-tint: #DDF5E8;
+  --color-success-soft: #7EE2A8;
+  --color-warn: #9A4B00;
+  --color-warn-tint: #FFEBD2;
+  --color-warn-soft: #FFC46B;
+  --color-danger: #E5484D;
+  --color-info: #2B50C8;
+  --color-info-tint: #E4EBFF;
+  --radius-card: 22px;
+  --radius-hero: 28px;
+
+  /* Landing Page Tokens */
 
   --color-navy-950: #070f1f;
   --color-navy-900: #0b162c;
@@ -24,10 +49,10 @@
   --color-text-body: #3a465e;
   --color-text-muted: #647087;
 
-  --color-success: #287a55;
+  --color-success: #1A7A4A;
   --color-warning: #a66a18;
-  --color-danger: #b54747;
-  --color-info: #356a9a;
+  --color-danger: #E5484D;
+  --color-info: #2B50C8;
 }
 
 @layer base {
@@ -178,6 +203,26 @@
   .page-fade-enter-active,
   .page-fade-leave-active {
     transition: none !important;
+  }
+}
+
+/* Officer QR scan line animation */
+@keyframes scanLineSweep {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(172px);
+  }
+}
+
+.animate-scan-line {
+  animation: scanLineSweep 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scan-line {
+    animation: none !important;
   }
 }
 

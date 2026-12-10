@@ -1,5 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { Webhook } from 'https://esm.sh/standardwebhooks@1.0.0';
+import { sendTransactionalEmail } from '../_shared/email.ts';
 import { createAdminClient } from '../_shared/supabase.ts';
 
 interface AuthEmailHookPayload {
@@ -30,19 +31,10 @@ function makeConfirmationUrl(tokenHash: string, action: string, redirectTo: stri
 }
 
 async function sendEmail(to: string, subject: string, heading: string, message: string, link?: string, code?: string) {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
-  const from = Deno.env.get('RESEND_FROM_EMAIL');
-  if (!apiKey || !from) throw new Error('Resend email settings are missing.');
-
   const safeLink = link ? escapeHtml(link) : '';
   const safeCode = code ? escapeHtml(code) : '';
   const html = `<div style="font-family:Arial,sans-serif;color:#0b162c;line-height:1.6"><h2>${heading}</h2><p>${message}</p>${link ? `<p><a href="${safeLink}" style="display:inline-block;padding:12px 18px;background:#0b162c;color:#fff;text-decoration:none">${heading}</a></p>` : ''}${code ? `<p style="font-size:24px;font-weight:bold;letter-spacing:0.15em">${safeCode}</p>` : ''}<p>If you did not request this, you can ignore this email.</p></div>`;
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [to], subject, html }),
-  });
-  if (!response.ok) throw new Error(`Resend rejected the auth email (${response.status}).`);
+  await sendTransactionalEmail({ to, subject, html });
 }
 
 Deno.serve(async (req: Request) => {

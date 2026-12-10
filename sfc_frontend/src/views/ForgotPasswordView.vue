@@ -86,6 +86,12 @@ async function requestReset() {
         <p class="mt-3 text-sm leading-relaxed text-[#3A465E]">
           If this address belongs to an SFC account eligible for a reset, an email will arrive with next steps. For security, this page does not confirm whether an account exists. A new reset email is available once every 30 days.
         </p>
+        <p class="mt-3 text-xs leading-relaxed text-[#647087]">
+          Didn&apos;t receive an email or your link expired? Contact your SFC System Administrator for assistance.
+        </p>
+        <RouterLink :to="{ name: 'signin' }" class="mt-6 inline-flex w-full items-center justify-center bg-[#0B162C] px-5 py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-white hover:bg-[#112240]">
+          Return to sign in
+        </RouterLink>
       </div>
     </section>
   </main>

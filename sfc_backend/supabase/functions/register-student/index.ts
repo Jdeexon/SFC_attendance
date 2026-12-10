@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { EMAIL_REGEX, parseJsonObject, UUID_REGEX, validatePassword } from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { encryptQrToken, generateOpaqueQrToken, sha256Hex } from '../_shared/crypto.ts';
+import { isEmailServiceConfigured, sendTransactionalEmail } from '../_shared/email.ts';
 import { createAdminClient } from '../_shared/supabase.ts';
 
 interface RegisterStudentRequest {
@@ -19,29 +20,16 @@ function escapeHtml(text: string): string {
 }
 
 async function emailStudentId(to: string, fullName: string, studentNumber: string, churchName: string) {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
-  const from = Deno.env.get('RESEND_FROM_EMAIL') ?? 'SFC Portal <onboarding@resend.dev>';
-  if (!apiKey) throw new Error('RESEND_API_KEY is not configured.');
-
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      subject: 'Your SFC Student ID: ' + studentNumber,
-      html: '<div style="font-family:sans-serif;color:#0b162c;line-height:1.6">'
-        + '<h2>Welcome to Students for Christ</h2><p>Hi ' + escapeHtml(fullName) + ',</p>'
-        + '<p>Your registration for ' + escapeHtml(churchName) + ' is complete.</p>'
-        + '<p>Your permanent Student ID is:</p><p style="font-size:22px;font-weight:bold">'
-        + escapeHtml(studentNumber) + '</p>'
-        + '<p>Sign in to the SFC portal with this Student ID and the password you chose during registration.</p></div>',
-    }),
+  await sendTransactionalEmail({
+    to,
+    subject: 'Your SFC Student ID: ' + studentNumber,
+    html: '<div style="font-family:sans-serif;color:#0b162c;line-height:1.6">'
+      + '<h2>Welcome to Students for Christ</h2><p>Hi ' + escapeHtml(fullName) + ',</p>'
+      + '<p>Your registration for ' + escapeHtml(churchName) + ' is complete.</p>'
+      + '<p>Your permanent Student ID is:</p><p style="font-size:22px;font-weight:bold">'
+      + escapeHtml(studentNumber) + '</p>'
+      + '<p>Sign in to the SFC portal with this Student ID and the password you chose during registration.</p></div>',
   });
-  if (!response.ok) {
-    console.error('Student ID email failed:', response.status, await response.text());
-    throw new Error('Could not send the Student ID email.');
-  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -76,7 +64,7 @@ Deno.serve(async (req: Request) => {
   if (!qrSecret || qrSecret.length < 16) {
     return jsonResponse(req, { error: 'Student registration email and QR services are not configured.' }, 503);
   }
-  if (!Deno.env.get('RESEND_API_KEY')) {
+  if (!isEmailServiceConfigured()) {
     return jsonResponse(req, { error: 'Student ID email service is not configured yet.' }, 503);
   }
 
