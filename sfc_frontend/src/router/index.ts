@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import SignInView from '@/views/SignInView.vue'
+import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
+import ResetPasswordView from '@/views/ResetPasswordView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import StudentDashboardView from '@/views/StudentDashboardView.vue'
 import AdminDashboardView from '@/views/AdminDashboardView.vue'
@@ -25,6 +27,18 @@ const router = createRouter({
       meta: {
         title: 'SFC Portal Sign In — Students for Christ (SFC)',
       },
+    },
+    {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: ForgotPasswordView,
+      meta: { title: 'Forgot Password — Students for Christ (SFC)' },
+    },
+    {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: ResetPasswordView,
+      meta: { title: 'Reset Password — Students for Christ (SFC)' },
     },
     {
       path: '/register',

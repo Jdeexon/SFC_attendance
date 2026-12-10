@@ -186,6 +186,20 @@ export const sfcApi = {
     }
   },
 
+  async requestPasswordReset(email: string): Promise<void> {
+    await apiClient.post('/auth/v1/recover', {
+      email: email.trim().toLowerCase(),
+    }, {
+      params: { redirect_to: `${window.location.origin}/reset-password` },
+    })
+  },
+
+  async completePasswordReset(accessToken: string, password: string): Promise<void> {
+    await apiClient.put('/auth/v1/user', { password }, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  },
+
   async loginStudent(payload: LoginPayload): Promise<{
     profile: StudentProfile
     token: string

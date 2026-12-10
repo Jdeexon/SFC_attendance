@@ -11,7 +11,6 @@ const router = useRouter()
 
 const showPassword = ref(false)
 const formError = ref<string | null>(null)
-const forgotNotice = ref(false)
 
 const form = reactive({
   identifier: '',
@@ -28,7 +27,6 @@ onMounted(() => {
 
 async function handleSignIn() {
   formError.value = null
-  forgotNotice.value = false
 
   if (!form.identifier.trim()) {
     formError.value = 'Enter your Student ID or SFC Officer/System Admin email.'
@@ -65,7 +63,7 @@ async function handleSignIn() {
 }
 
 function handleForgotPassword() {
-  forgotNotice.value = true
+  void router.push({ name: 'forgot-password' })
 }
 </script>
 
@@ -213,14 +211,6 @@ function handleForgotPassword() {
             <!-- Inline Notices -->
             <p v-if="formError" class="border-l-2 border-red-600 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
               {{ formError }}
-            </p>
-
-            <p
-              v-if="forgotNotice"
-              class="border-l-2 border-[#C8A24E] bg-[#FAF7F0] px-3.5 py-2.5 text-xs leading-relaxed text-[#3A465E]"
-            >
-              Password reset requests are handled through your SFC administrator or the upcoming
-              Supabase authentication integration.
             </p>
 
             <!-- Sign In Submit Button -->
