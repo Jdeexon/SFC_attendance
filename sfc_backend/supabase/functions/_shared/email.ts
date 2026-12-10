@@ -21,17 +21,24 @@ function parseSender(raw: string, fallbackName = 'SFC Portal'): ParsedSender {
   return { name: fallbackName, email: trimmed };
 }
 
-/** Returns true when either Brevo or Resend email credentials are configured. */
+/** Returns true when any supported email service credentials are configured. */
 export function isEmailServiceConfigured(): boolean {
   const brevoKey = Deno.env.get('BREVO_API_KEY')?.trim();
   const brevoFrom = Deno.env.get('BREVO_FROM_EMAIL')?.trim();
   if (brevoKey && brevoFrom) return true;
 
   const resendKey = Deno.env.get('RESEND_API_KEY')?.trim();
-  return Boolean(resendKey);
+  const resendFrom = Deno.env.get('RESEND_FROM_EMAIL')?.trim();
+  if (resendKey && resendFrom) return true;
+
+  const sendgridKey = Deno.env.get('SENDGRID_API_KEY')?.trim();
+  const sendgridFrom = Deno.env.get('SENDGRID_FROM_EMAIL')?.trim();
+  if (sendgridKey && sendgridFrom) return true;
+
+  return false;
 }
 
-/** Sends a transactional HTML email via Brevo (preferred) or Resend. */
+/** Sends a transactional HTML email via Brevo, Resend, or SendGrid. */
 export async function sendTransactionalEmail({ to, subject, html }: EmailMessage): Promise<void> {
   const brevoKey = Deno.env.get('BREVO_API_KEY')?.trim();
   const brevoFromRaw = Deno.env.get('BREVO_FROM_EMAIL')?.trim();
@@ -65,21 +72,49 @@ export async function sendTransactionalEmail({ to, subject, html }: EmailMessage
 
   const resendKey = Deno.env.get('RESEND_API_KEY')?.trim();
   const resendFrom = Deno.env.get('RESEND_FROM_EMAIL')?.trim();
-  if (!resendKey || !resendFrom) {
-    throw new Error('Email settings are missing (configure BREVO_API_KEY + BREVO_FROM_EMAIL or RESEND_API_KEY + RESEND_FROM_EMAIL).');
+  if (resendKey && resendFrom) {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from: resendFrom, to: [to], subject, html }),
+    });
+
+    if (!response.ok) {
+      console.error('Resend email failed:', response.status, await response.text());
+      throw new Error(`Resend rejected the email (${response.status}).`);
+    }
+    return;
   }
 
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ from: resendFrom, to: [to], subject, html }),
-  });
+  const sendgridKey = Deno.env.get('SENDGRID_API_KEY')?.trim();
+  const sendgridFrom = Deno.env.get('SENDGRID_FROM_EMAIL')?.trim();
+  if (sendgridKey && sendgridFrom) {
+    const sender = parseSender(sendgridFrom, 'SFC Portal');
+    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${sendgridKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email: to }], subject }],
+        from: { email: sender.email, name: sender.name },
+        content: [{ type: 'text/html', value: html }],
+      }),
+    });
 
-  if (!response.ok) {
-    console.error('Resend email failed:', response.status, await response.text());
-    throw new Error(`Resend rejected the email (${response.status}).`);
+    if (!response.ok) {
+      console.error('SendGrid email failed:', response.status, await response.text());
+      throw new Error(`SendGrid rejected the email (${response.status}).`);
+    }
+    return;
   }
+
+  throw new Error(
+    'Email settings are missing (configure BREVO_API_KEY + BREVO_FROM_EMAIL, ' +
+      'RESEND_API_KEY + RESEND_FROM_EMAIL, or SENDGRID_API_KEY + SENDGRID_FROM_EMAIL).',
+  );
 }
