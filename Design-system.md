@@ -16,6 +16,8 @@ Design a welcoming, trustworthy, Christ-centered experience for **Students for C
 
 **Brand qualities:** Christ-centered, welcoming, reverent but approachable, community-oriented, youthful without being childish, and clear.
 
+**PWA app icon:** Use the SFC navy shield, gold outline, ivory cross, and gold open-book mark in `sfc_frontend/public/icons/`. The SVG is the vector source; 192×192 and 512×512 PNGs are provided for install icons. Keep the symbol centered with clear space so adaptive icon masks do not clip it.
+
 ## 2. Design principles
 
 1. Clarity before decoration; make the next action obvious.

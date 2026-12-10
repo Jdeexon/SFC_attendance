@@ -13,6 +13,7 @@ Frontend: `sfc_frontend/`. Backend: `sfc_backend/`. Read `PRD.md`, `Architecture
 ## Stack and local run
 
 - Frontend: Vue 3, TypeScript, Vite, Vue Router, Pinia, Tailwind CSS 4, Axios, Lucide icons, `@zxing/browser` QR scanning, and `qrcode` generation.
+- SFC app icon assets are ready in `sfc_frontend/public/icons/`: `sfc-app-icon.svg`, `sfc-app-icon-192.png`, and `sfc-app-icon-512.png`. They adapt the existing navy/gold shield, cross, and open-book emblem. PWA manifest/service-worker wiring is still pending.
 - Hosted backend: Supabase Auth, PostgreSQL, RLS, SQL migrations/RPCs, and Deno Edge Functions.
 - Local development backend: Node.js ESM contract server at `http://127.0.0.1:54321`; local data lives in ignored `sfc_backend/.local-dev-db.json`.
 - Start backend with `npm run dev` in `sfc_backend/`; start frontend with `npm run dev` in `sfc_frontend/`. Build frontend with `npm run build`.

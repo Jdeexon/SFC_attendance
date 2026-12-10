@@ -224,6 +224,7 @@ Never trust a client-supplied checker ID, role, timestamp, or student identity w
 ## 9. Staff PWA and camera
 
 Build the PWA inside the existing Vue application; do not create a separate native app for the first release.
+- SFC app-icon artwork exists at `sfc_frontend/public/icons/sfc-app-icon.svg` with 192×192 and 512×512 PNG exports. Manifest/service-worker integration remains to be implemented.
 - Add a web app manifest, icons, service worker, and installable standalone display using `vite-plugin-pwa`.
 - Use a maintained browser QR scanning library and request camera permission only when the staff member starts scanning.
 - Camera access requires HTTPS and user permission. Cloudflare Pages provides HTTPS for deployed sites; test on actual staff devices and browsers.
