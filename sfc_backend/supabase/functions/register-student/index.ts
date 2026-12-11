@@ -19,15 +19,27 @@ function escapeHtml(text: string): string {
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+function sanitizePlainText(value: string): string {
+  return value.replace(/[\r\n\0]+/g, ' ').trim();
+}
+
 async function emailStudentId(to: string, fullName: string, studentNumber: string, churchName: string) {
+  const safeName = sanitizePlainText(fullName);
+  const safeChurch = sanitizePlainText(churchName);
+  const safeStudentNumber = sanitizePlainText(studentNumber);
+
   await sendTransactionalEmail({
     to,
-    subject: 'Your SFC Student ID: ' + studentNumber,
+    subject: 'Your SFC Student ID: ' + safeStudentNumber,
+    text: `Welcome to Students for Christ\n\nHi ${safeName},\n\n`
+      + `Your registration for ${safeChurch} is complete.\n\n`
+      + `Your permanent Student ID is: ${safeStudentNumber}\n\n`
+      + 'Sign in to the SFC portal with this Student ID and the password you chose during registration.',
     html: '<div style="font-family:sans-serif;color:#0b162c;line-height:1.6">'
-      + '<h2>Welcome to Students for Christ</h2><p>Hi ' + escapeHtml(fullName) + ',</p>'
-      + '<p>Your registration for ' + escapeHtml(churchName) + ' is complete.</p>'
+      + '<h2>Welcome to Students for Christ</h2><p>Hi ' + escapeHtml(safeName) + ',</p>'
+      + '<p>Your registration for ' + escapeHtml(safeChurch) + ' is complete.</p>'
       + '<p>Your permanent Student ID is:</p><p style="font-size:22px;font-weight:bold">'
-      + escapeHtml(studentNumber) + '</p>'
+      + escapeHtml(safeStudentNumber) + '</p>'
       + '<p>Sign in to the SFC portal with this Student ID and the password you chose during registration.</p></div>',
   });
 }
@@ -46,6 +58,9 @@ Deno.serve(async (req: Request) => {
 
   if (fullName.length < 2 || fullName.length > 120) {
     return jsonResponse(req, { error: 'Full name must be between 2 and 120 characters.' }, 400);
+  }
+  if (/[\r\n\0]/.test(fullName)) {
+    return jsonResponse(req, { error: 'Full name contains invalid characters.' }, 400);
   }
   if (!EMAIL_REGEX.test(email) || email.length > 254) {
     return jsonResponse(req, { error: 'Enter a valid email address.' }, 400);
@@ -129,7 +144,6 @@ Deno.serve(async (req: Request) => {
     const issued = Array.isArray(issuance) ? issuance[0] : issuance;
     if (!issued?.student_number) throw new Error('Student ID allocation did not return a number.');
 
-    await emailStudentId(email, fullName, issued.student_number, church.name);
     const { error: auditError } = await admin.from('audit_logs').insert({
       actor_id: userId,
       action: 'student_registered_and_issued',
@@ -139,17 +153,28 @@ Deno.serve(async (req: Request) => {
     });
     if (auditError) console.error('Student registration audit failed:', auditError);
 
+    let emailSent = true;
+    try {
+      await emailStudentId(email, fullName, issued.student_number, church.name);
+    } catch (emailError) {
+      emailSent = false;
+      console.error('Student ID email delivery failed:', emailError);
+    }
+
     return jsonResponse(req, {
       status: 'approved',
       studentRecordId: student.id,
       studentNumber: issued.student_number,
       churchName: church.name,
       email,
-      message: 'Your Student ID was sent to ' + email + '. Sign in with your Student ID and registration password.',
+      emailSent,
+      message: emailSent
+        ? 'Your Student ID was sent to ' + email + '. Sign in with your Student ID and registration password.'
+        : 'Registration complete! We could not send the email right now, so please save your Student ID: ' + issued.student_number,
     }, 201);
   } catch (error) {
     console.error('Automatic student issuance failed:', error);
     await admin.auth.admin.deleteUser(userId);
-    return jsonResponse(req, { error: 'Registration could not be completed or the Student ID email could not be delivered. Please retry.' }, 503);
+    return jsonResponse(req, { error: 'Registration could not be completed. Please retry.' }, 503);
   }
 });
