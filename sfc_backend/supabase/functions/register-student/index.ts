@@ -1,6 +1,8 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { EMAIL_REGEX, parseJsonObject, UUID_REGEX, validatePassword } from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { encryptQrToken, generateOpaqueQrToken, sha256Hex } from '../_shared/crypto.ts';
+import { isEmailServiceConfigured, sendTransactionalEmail } from '../_shared/email.ts';
 import { createAdminClient } from '../_shared/supabase.ts';
 
 interface RegisterStudentRequest {
@@ -12,60 +14,44 @@ interface RegisterStudentRequest {
   privacyConsent?: boolean;
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 function escapeHtml(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 async function emailStudentId(to: string, fullName: string, studentNumber: string, churchName: string) {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
-  const from = Deno.env.get('RESEND_FROM_EMAIL') ?? 'SFC Portal <onboarding@resend.dev>';
-  if (!apiKey) throw new Error('RESEND_API_KEY is not configured.');
-
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      subject: 'Your SFC Student ID: ' + studentNumber,
-      html: '<div style="font-family:sans-serif;color:#0b162c;line-height:1.6">'
-        + '<h2>Welcome to Students for Christ</h2><p>Hi ' + escapeHtml(fullName) + ',</p>'
-        + '<p>Your registration for ' + escapeHtml(churchName) + ' is complete.</p>'
-        + '<p>Your permanent Student ID is:</p><p style="font-size:22px;font-weight:bold">'
-        + escapeHtml(studentNumber) + '</p>'
-        + '<p>Sign in to the SFC portal with this Student ID and the password you chose during registration.</p></div>',
-    }),
+  await sendTransactionalEmail({
+    to,
+    subject: 'Your SFC Student ID: ' + studentNumber,
+    html: '<div style="font-family:sans-serif;color:#0b162c;line-height:1.6">'
+      + '<h2>Welcome to Students for Christ</h2><p>Hi ' + escapeHtml(fullName) + ',</p>'
+      + '<p>Your registration for ' + escapeHtml(churchName) + ' is complete.</p>'
+      + '<p>Your permanent Student ID is:</p><p style="font-size:22px;font-weight:bold">'
+      + escapeHtml(studentNumber) + '</p>'
+      + '<p>Sign in to the SFC portal with this Student ID and the password you chose during registration.</p></div>',
   });
-  if (!response.ok) {
-    console.error('Student ID email failed:', response.status, await response.text());
-    throw new Error('Could not send the Student ID email.');
-  }
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'POST') return jsonResponse(req, { error: 'Method not allowed.' }, 405);
 
-  let body: RegisterStudentRequest;
-  try {
-    body = await req.json() as RegisterStudentRequest;
-  } catch {
-    return jsonResponse(req, { error: 'Invalid request payload.' }, 400);
-  }
+  const body = await parseJsonObject<RegisterStudentRequest>(req);
+  if (body instanceof Response) return body;
 
-  const fullName = body.fullName?.trim() ?? '';
-  const email = body.email?.trim().toLowerCase() ?? '';
-  const password = body.password ?? '';
-  const churchId = body.churchId?.trim() ?? '';
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const churchId = typeof body.churchId === 'string' ? body.churchId.trim() : '';
+
   if (fullName.length < 2 || fullName.length > 120) {
     return jsonResponse(req, { error: 'Full name must be between 2 and 120 characters.' }, 400);
   }
-  if (!EMAIL_REGEX.test(email)) return jsonResponse(req, { error: 'Enter a valid email address.' }, 400);
-  if (password.length < 8) return jsonResponse(req, { error: 'Password must be at least 8 characters long.' }, 400);
+  if (!EMAIL_REGEX.test(email) || email.length > 254) {
+    return jsonResponse(req, { error: 'Enter a valid email address.' }, 400);
+  }
+  const passwordError = validatePassword(password);
+  if (passwordError) return jsonResponse(req, { error: passwordError }, 400);
   if (!UUID_REGEX.test(churchId)) return jsonResponse(req, { error: 'Please select a valid church branch.' }, 400);
   if (body.branchConfirmed !== true) {
     return jsonResponse(req, { error: 'Please confirm your selected church branch before submitting.' }, 400);
@@ -78,7 +64,7 @@ Deno.serve(async (req: Request) => {
   if (!qrSecret || qrSecret.length < 16) {
     return jsonResponse(req, { error: 'Student registration email and QR services are not configured.' }, 503);
   }
-  if (!Deno.env.get('RESEND_API_KEY')) {
+  if (!isEmailServiceConfigured()) {
     return jsonResponse(req, { error: 'Student ID email service is not configured yet.' }, 503);
   }
 
@@ -110,7 +96,6 @@ Deno.serve(async (req: Request) => {
   }
 
   const userId = created.user.id;
-  let studentRecordId: string | null = null;
   try {
     const { error: profileError } = await admin.from('profiles').insert({
       id: userId, full_name: fullName, role: 'student', account_status: 'active',
@@ -129,7 +114,6 @@ Deno.serve(async (req: Request) => {
       .select('id')
       .single();
     if (studentError || !student) throw studentError ?? new Error('Student record was not created.');
-    studentRecordId = student.id;
 
     const rawQrToken = generateOpaqueQrToken();
     const [tokenHash, encryptedToken] = await Promise.all([

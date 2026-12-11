@@ -13,6 +13,7 @@ Frontend: `sfc_frontend/`. Backend: `sfc_backend/`. Read `PRD.md`, `Architecture
 ## Stack and local run
 
 - Frontend: Vue 3, TypeScript, Vite, Vue Router, Pinia, Tailwind CSS 4, Axios, Lucide icons, `@zxing/browser` QR scanning, and `qrcode` generation.
+- SFC app icon assets are ready in `sfc_frontend/public/icons/`: `sfc-app-icon.svg`, `sfc-app-icon-192.png`, and `sfc-app-icon-512.png`. They adapt the existing navy/gold shield, cross, and open-book emblem. PWA manifest/service-worker wiring is still pending.
 - Hosted backend: Supabase Auth, PostgreSQL, RLS, SQL migrations/RPCs, and Deno Edge Functions.
 - Local development backend: Node.js ESM contract server at `http://127.0.0.1:54321`; local data lives in ignored `sfc_backend/.local-dev-db.json`.
 - Start backend with `npm run dev` in `sfc_backend/`; start frontend with `npm run dev` in `sfc_frontend/`. Build frontend with `npm run build`.
@@ -66,3 +67,13 @@ At `7e526d7`, `npm run build` passed (`vue-tsc -b` and Vite); Vite reported an a
 3. Keep student Notifications limited to published event records. Add any future notification types only after the user requests them; do not reintroduce mock/sample cards.
 4. When Supabase access/tooling is available, link the correct project, apply pending migrations, deploy Edge Functions, configure secrets, then verify hosted flows. Local build success does not establish hosted readiness.
 5. Run `npm run build` in `sfc_frontend/`, `node --check sfc_backend/local-dev-server.mjs`, and `git diff --check` after relevant edits. Report exactly what ran and any limitations.
+
+## Password recovery and Resend (Dec 10, 2026)
+
+- Sign-in's **Forgot password?** link opens `/forgot-password`, which collects the account email and calls Supabase Auth `POST /auth/v1/recover` with redirect `/reset-password`.
+- Supabase's Send Email Auth Hook enforces a 30-day per-account email cooldown on all Auth recovery sends, including requests made outside the SFC UI. It claims a slot through a service-role-only RPC. `password_reset_requests` is RLS-enabled with no client access. Attempts in the cooldown get a generic empty success response and no email.
+- The hook sends Auth emails through the Resend API after verifying Supabase's signed webhook. If Resend fails, it releases the cooldown row so the user can retry.
+- `/reset-password` reads the one-time recovery token from the URL fragment, removes it from the address bar, and updates the password through Supabase Auth's `/auth/v1/user` endpoint. Password length follows the backend's 8–128 character validation.
+- `register-student` already sends Student IDs through Resend's email API. Configure `RESEND_API_KEY` and a verified-domain `RESEND_FROM_EMAIL`; the Auth hook reuses these Edge Function secrets.
+- Before deployment, allow the deployed `/reset-password` URL in Supabase Auth URL Configuration, deploy `auth-send-email` with JWT verification disabled, enable it in **Authentication → Hooks → Send Email**, and set the generated `SEND_EMAIL_HOOK_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ALLOWED_ORIGIN`, and `QR_TOKEN_SECRET` secrets. Never put Resend or Supabase service-role keys in frontend `VITE_*` variables.
+- Apply `20261210000001_monthly_password_reset_limit.sql`. The local Node contract server does not send recovery emails; the flow requires Supabase Auth and the Send Email Hook.

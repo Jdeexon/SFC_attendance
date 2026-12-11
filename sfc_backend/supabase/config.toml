@@ -34,6 +34,9 @@ verify_jwt = false
 [functions.login-student]
 verify_jwt = false
 
+[functions.auth-send-email]
+verify_jwt = false
+
 [functions.student-portal]
 verify_jwt = true
 

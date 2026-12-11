@@ -30,9 +30,11 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('sfc_access_token')
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+  if (!config.headers.Authorization) {
+    const token = localStorage.getItem('sfc_access_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
   }
   return config
 })
@@ -184,6 +186,20 @@ export const sfcApi = {
     return {
       message: data.message ?? 'Your Student ID was sent to your email address.',
     }
+  },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await apiClient.post('/auth/v1/recover', {
+      email: email.trim().toLowerCase(),
+    }, {
+      params: { redirect_to: `${window.location.origin}/reset-password` },
+    })
+  },
+
+  async completePasswordReset(accessToken: string, password: string): Promise<void> {
+    await apiClient.put('/auth/v1/user', { password }, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
   },
 
   async loginStudent(payload: LoginPayload): Promise<{

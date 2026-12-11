@@ -23,6 +23,25 @@ const LOCAL_JWT_SECRET = process.env.LOCAL_JWT_SECRET || 'sfc-local-dev-session-
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STUDENT_ID_REGEX = /^[A-Z0-9]{2,12}-\d{5,}$/;
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
+const MAX_BODY_BYTES = 1024 * 1024;
+const STUDENT_LOGIN_MAX_FAILURES = 4;
+const STUDENT_LOGIN_COOLDOWN_MS = 15 * 60 * 1000;
+
+function validatePassword(password, label = 'Password') {
+  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
+    return `${label} must be between ${PASSWORD_MIN_LENGTH} and ${PASSWORD_MAX_LENGTH} characters.`;
+  }
+  return null;
+}
+
+function isValidIsoDate(value) {
+  if (!DATE_REGEX.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
 
 const SEED_CHURCHES = [
   { name: '1st LPC', branch_code: '1LAG' },
@@ -149,9 +168,13 @@ function verifyLocalSessionToken(authHeader) {
     .digest('base64url');
   if (sig.length !== expectedSig.length) return null;
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
-  const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-  if (!decoded.sub || decoded.exp < Math.floor(Date.now() / 1000)) return null;
-  return decoded;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!decoded?.sub || decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -192,6 +215,7 @@ function createInitialDb() {
       updated_at: now,
     })),
     students: [],
+    student_login_attempts: [],
     qr_credentials: [],
     events: [],
     attendance: [],
@@ -205,11 +229,46 @@ function loadDb() {
     saveDb(initial);
     return initial;
   }
-  return JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+  const db = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+  if (!Array.isArray(db.student_login_attempts)) db.student_login_attempts = [];
+  return db;
 }
 
 function saveDb(db) {
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
+}
+
+function studentLoginRetryAfter(db, studentNumber) {
+  const attempt = db.student_login_attempts.find((row) => row.student_number === studentNumber);
+  if (!attempt?.locked_until) return 0;
+  return Math.max(0, Math.ceil((Date.parse(attempt.locked_until) - Date.now()) / 1000));
+}
+
+function recordStudentLoginFailure(db, studentNumber) {
+  const now = Date.now();
+  let attempt = db.student_login_attempts.find((row) => row.student_number === studentNumber);
+  if (!attempt) {
+    attempt = { student_number: studentNumber, failed_attempts: 0, window_started_at: new Date(now).toISOString() };
+    db.student_login_attempts.push(attempt);
+  }
+
+  const windowStartedAt = Date.parse(attempt.window_started_at);
+  if (now - windowStartedAt >= STUDENT_LOGIN_COOLDOWN_MS) {
+    attempt.failed_attempts = 0;
+    attempt.window_started_at = new Date(now).toISOString();
+    attempt.locked_until = null;
+  }
+
+  attempt.failed_attempts += 1;
+  if (attempt.failed_attempts >= STUDENT_LOGIN_MAX_FAILURES) {
+    attempt.locked_until = new Date(now + STUDENT_LOGIN_COOLDOWN_MS).toISOString();
+  }
+}
+
+function clearStudentLoginFailures(db, studentNumber) {
+  db.student_login_attempts = db.student_login_attempts.filter(
+    (row) => row.student_number !== studentNumber,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -232,12 +291,21 @@ function sendJson(res, req, status, body) {
 
 async function readJsonBody(req) {
   const chunks = [];
+  let totalBytes = 0;
   for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new Error('Request body too large');
+    }
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString('utf8');
   if (!raw) return {};
-  return JSON.parse(raw);
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Request body must be a JSON object');
+  }
+  return parsed;
 }
 
 function getAuthenticatedCaller(req, db) {
@@ -247,6 +315,19 @@ function getAuthenticatedCaller(req, db) {
   const user = db.users.find((u) => u.id === claims.sub);
   if (!profile || !user || profile.account_status !== 'active') return null;
   return { user, profile };
+}
+
+function requireLocalRole(req, res, db, allowedRoles, forbiddenMessage) {
+  const caller = getAuthenticatedCaller(req, db);
+  if (!caller) {
+    sendJson(res, req, 401, { error: 'Authentication required.' });
+    return null;
+  }
+  if (!allowedRoles.includes(caller.profile.role)) {
+    sendJson(res, req, 403, { error: forbiddenMessage });
+    return null;
+  }
+  return caller;
 }
 
 // ---------------------------------------------------------------------------
@@ -279,13 +360,14 @@ async function handleRegisterStudent(req, res) {
   try { body = await readJsonBody(req); } catch {
     return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
   }
-  const fullName = String(body.fullName || '').trim();
-  const email = String(body.email || '').trim().toLowerCase();
-  const password = String(body.password || '');
-  const churchId = String(body.churchId || '').trim();
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const churchId = typeof body.churchId === 'string' ? body.churchId.trim() : '';
   if (fullName.length < 2 || fullName.length > 120) return sendJson(res, req, 400, { error: 'Full name must be between 2 and 120 characters.' });
-  if (!EMAIL_REGEX.test(email)) return sendJson(res, req, 400, { error: 'Enter a valid email address.' });
-  if (password.length < 8) return sendJson(res, req, 400, { error: 'Password must be at least 8 characters long.' });
+  if (!EMAIL_REGEX.test(email) || email.length > 254) return sendJson(res, req, 400, { error: 'Enter a valid email address.' });
+  const passwordError = validatePassword(password);
+  if (passwordError) return sendJson(res, req, 400, { error: passwordError });
   if (!UUID_REGEX.test(churchId)) return sendJson(res, req, 400, { error: 'Please select a valid church branch.' });
   if (body.branchConfirmed !== true) return sendJson(res, req, 400, { error: 'Please confirm your selected church branch before submitting.' });
   if (body.privacyConsent !== true) return sendJson(res, req, 400, { error: 'You must agree to the Data Privacy Notice to register.' });
@@ -372,33 +454,43 @@ async function handleLoginStudent(req, res) {
     return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
   }
 
-  const studentNumber = String(body.studentId || '').trim().toUpperCase();
-  const password = String(body.password || '');
+  const studentNumber = typeof body.studentId === 'string' ? body.studentId.trim().toUpperCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
-  if (!STUDENT_ID_REGEX.test(studentNumber) || !password) {
+  if (!STUDENT_ID_REGEX.test(studentNumber) || !password || password.length > PASSWORD_MAX_LENGTH) {
     return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
   }
 
   const db = loadDb();
+  const retryAfterSeconds = studentLoginRetryAfter(db, studentNumber);
+  if (retryAfterSeconds > 0) {
+    return sendJson(res, req, 429, {
+      error: 'Too many incorrect sign-in attempts. Please try again later.',
+      retryAfterSeconds,
+    });
+  }
   const student = db.students.find((s) => s.student_number === studentNumber);
-  if (!student || student.approval_status !== 'approved') {
+  const profile = student ? db.profiles.find((p) => p.id === student.profile_id) : null;
+  const user = student ? db.users.find((u) => u.id === student.profile_id) : null;
+  if (!student || student.approval_status !== 'approved' || !profile || profile.role !== 'student' || !user) {
+    recordStudentLoginFailure(db, studentNumber);
+    saveDb(db);
     return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
   }
 
-  const profile = db.profiles.find((p) => p.id === student.profile_id);
-  const user = db.users.find((u) => u.id === student.profile_id);
-  if (!profile || !user) {
+  if (!verifyPassword(password, user.password_hash)) {
+    recordStudentLoginFailure(db, studentNumber);
+    saveDb(db);
     return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
   }
+
+  clearStudentLoginFailures(db, studentNumber);
+  saveDb(db);
 
   if (profile.account_status !== 'active') {
     return sendJson(res, req, 403, {
       error: 'Your account is currently disabled. Please contact an SFC administrator.',
     });
-  }
-
-  if (!verifyPassword(password, user.password_hash)) {
-    return sendJson(res, req, 401, { error: 'Invalid Student ID or password.' });
   }
 
   const church = db.churches.find((c) => c.id === student.church_id);
@@ -467,11 +559,14 @@ async function handleLoginStaffOrAdmin(req, res) {
 
 async function handleAccountSession(req, res) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (!['student', 'sfc_officer', 'system_admin'].includes(caller.profile.role)) {
-    return sendJson(res, req, 403, { error: 'This account does not have an SFC portal role.' });
-  }
+  const caller = requireLocalRole(
+    req,
+    res,
+    db,
+    ['student', 'sfc_officer', 'system_admin'],
+    'This account does not have an SFC portal role.',
+  );
+  if (!caller) return;
   return sendJson(res, req, 200, {
     profile: {
       id: caller.profile.id,
@@ -484,11 +579,8 @@ async function handleAccountSession(req, res) {
 
 async function handleOfficerAccounts(req, res) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (caller.profile.role !== 'system_admin') {
-    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
-  }
+  const caller = requireLocalRole(req, res, db, ['system_admin'], 'System Administrator permission required.');
+  if (!caller) return;
 
   if (req.method === 'GET') {
     const officerAccounts = db.profiles
@@ -510,17 +602,18 @@ async function handleOfficerAccounts(req, res) {
   } catch {
     return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
   }
-  const fullName = String(body.fullName || '').trim();
-  const email = String(body.email || '').trim().toLowerCase();
-  const password = String(body.password || '');
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
   if (fullName.length < 2 || fullName.length > 120) {
     return sendJson(res, req, 400, { error: 'Full name must be between 2 and 120 characters.' });
   }
-  if (!EMAIL_REGEX.test(email)) {
+  if (!EMAIL_REGEX.test(email) || email.length > 254) {
     return sendJson(res, req, 400, { error: 'Please provide a valid email address.' });
   }
-  if (password.length < 8) {
-    return sendJson(res, req, 400, { error: 'Password must be at least 8 characters long.' });
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return sendJson(res, req, 400, { error: passwordError });
   }
   if (db.users.some((user) => user.email === email)) {
     return sendJson(res, req, 409, { error: 'An account with this email address already exists.' });
@@ -554,11 +647,8 @@ async function handleOfficerAccounts(req, res) {
 
 async function handleAdminEvents(req, res) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (caller.profile.role !== 'system_admin') {
-    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
-  }
+  const caller = requireLocalRole(req, res, db, ['system_admin'], 'System Administrator permission required.');
+  if (!caller) return;
   const events = db.events || (db.events = []);
 
   if (req.method === 'GET') {
@@ -623,11 +713,8 @@ async function handleAdminEvents(req, res) {
 
 async function handleAdminEventAttendance(req, res, url) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (caller.profile.role !== 'system_admin') {
-    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
-  }
+  const caller = requireLocalRole(req, res, db, ['system_admin'], 'System Administrator permission required.');
+  if (!caller) return;
   if (req.method !== 'GET') return sendJson(res, req, 405, { error: 'Method not allowed.' });
 
   const eventId = url.searchParams.get('eventId') || '';
@@ -668,11 +755,8 @@ function mapLocalAdminEvent(event) {
 
 async function handleChangePassword(req, res) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (caller.profile.role !== 'system_admin') {
-    return sendJson(res, req, 403, { error: 'System Administrator permission required.' });
-  }
+  const caller = requireLocalRole(req, res, db, ['system_admin'], 'System Administrator permission required.');
+  if (!caller) return;
   let body;
   try { body = await readJsonBody(req); } catch {
     return sendJson(res, req, 400, { error: 'Invalid JSON request body.' });
@@ -702,11 +786,8 @@ async function handleChangePassword(req, res) {
 
 async function handleOfficerAttendance(req, res) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) return sendJson(res, req, 401, { error: 'Authentication required.' });
-  if (caller.profile.role !== 'sfc_officer') {
-    return sendJson(res, req, 403, { error: 'Active SFC Officer permission required.' });
-  }
+  const caller = requireLocalRole(req, res, db, ['sfc_officer'], 'Active SFC Officer permission required.');
+  if (!caller) return;
 
   if (req.method === 'GET') {
     const events = (db.events || [])
@@ -798,13 +879,8 @@ async function handleOfficerAttendance(req, res) {
 
 async function handleStudentPortal(req, res) {
   const db = loadDb();
-  const caller = getAuthenticatedCaller(req, db);
-  if (!caller) {
-    return sendJson(res, req, 401, { error: 'Authentication required.' });
-  }
-  if (caller.profile.role !== 'student') {
-    return sendJson(res, req, 403, { error: 'Student account required.' });
-  }
+  const caller = requireLocalRole(req, res, db, ['student'], 'Student account required.');
+  if (!caller) return;
 
   const student = db.students.find((s) => s.profile_id === caller.profile.id);
   if (!student || student.approval_status !== 'approved') {
@@ -834,6 +910,9 @@ async function handleStudentPortal(req, res) {
       }
       const value = typeof body[apiField] === 'string' ? body[apiField].trim() : null;
       if (value && value.length > 500) return sendJson(res, req, 400, { error: `${apiField} is too long.` });
+      if (apiField === 'birthdate' && value && !isValidIsoDate(value)) {
+        return sendJson(res, req, 400, { error: 'Enter a valid birthdate (YYYY-MM-DD).' });
+      }
       student[dbField] = value || null;
     }
     student.updated_at = new Date().toISOString();
@@ -880,6 +959,21 @@ async function handleStudentPortal(req, res) {
           : new Date(event.starts_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
         location: event.location || '',
       })),
+    attendanceHistory: (db.attendance || [])
+      .filter((row) => row.student_id === student.id && row.status === 'present')
+      .sort((a, b) => b.checked_in_at.localeCompare(a.checked_in_at))
+      .map((row) => {
+        const event = (db.events || []).find((item) => item.id === row.event_id);
+        return {
+          id: row.id,
+          eventName: event?.title ?? 'SFC Gathering',
+          date: new Date(row.checked_in_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }),
+          category: event?.category ?? 'Fellowship',
+          status: 'Checked in',
+          checkInTime: new Date(row.checked_in_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+          method: row.method,
+        };
+      }),
   });
 }
 

@@ -1,34 +1,18 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import {
+  parseJsonObject,
+  requireAuthenticatedRole,
+  STUDENT_ID_REGEX,
+  UUID_REGEX,
+} from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { sha256Hex } from '../_shared/crypto.ts';
-import { createAdminClient, createAnonClient } from '../_shared/supabase.ts';
 
 interface CheckInRequest {
   eventId?: string;
   method?: 'qr' | 'manual';
   qrToken?: string;
   studentNumber?: string;
-}
-
-type OfficerAccessResult = Response | {
-  admin: ReturnType<typeof createAdminClient>;
-  officerId: string;
-};
-
-async function authenticateOfficer(req: Request): Promise<OfficerAccessResult> {
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) return jsonResponse(req, { error: 'Authentication required.' }, 401);
-  const caller = createAnonClient(authHeader);
-  const { data: { user }, error: authError } = await caller.auth.getUser(authHeader.slice(7).trim());
-  if (authError || !user) return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
-  const admin = createAdminClient();
-  const { data: profile, error } = await admin.from('profiles')
-    .select('id, role, account_status').eq('id', user.id).maybeSingle();
-  if (error) throw error;
-  if (!profile || profile.role !== 'sfc_officer' || profile.account_status !== 'active') {
-    return jsonResponse(req, { error: 'Active SFC Officer permission required.' }, 403);
-  }
-  return { admin, officerId: profile.id };
 }
 
 Deno.serve(async (req: Request) => {
@@ -38,9 +22,14 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const access = await authenticateOfficer(req);
+    const access = await requireAuthenticatedRole(
+      req,
+      ['sfc_officer'],
+      'Active SFC Officer permission required.',
+    );
     if (access instanceof Response) return access;
-    const { admin, officerId } = access;
+    const { admin, profile: officerProfile } = access;
+    const officerId = officerProfile.id;
 
     if (req.method === 'GET') {
       const { data, error } = await admin.from('events')
@@ -54,14 +43,12 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    let body: CheckInRequest;
-    try { body = await req.json() as CheckInRequest; } catch {
-      return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
-    }
-    const eventId = body.eventId?.trim() ?? '';
+    const body = await parseJsonObject<CheckInRequest>(req);
+    if (body instanceof Response) return body;
+
+    const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
     const method = body.method;
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)
-      || (method !== 'qr' && method !== 'manual')) {
+    if (!UUID_REGEX.test(eventId) || (method !== 'qr' && method !== 'manual')) {
       return jsonResponse(req, { error: 'Choose a published event and a valid attendance method.' }, 400);
     }
     const { data: event, error: eventError } = await admin.from('events')
@@ -69,9 +56,16 @@ Deno.serve(async (req: Request) => {
     if (eventError) throw eventError;
     if (!event) return jsonResponse(req, { error: 'Published event not found.' }, 404);
 
-    let studentId = '';
+    let student: {
+      id: string;
+      profile_id: string;
+      student_number: string;
+      approval_status: string;
+      church_id: string;
+    } | null = null;
+
     if (method === 'qr') {
-      const qrToken = body.qrToken?.trim() ?? '';
+      const qrToken = typeof body.qrToken === 'string' ? body.qrToken.trim() : '';
       if (qrToken.length < 20 || qrToken.length > 256) {
         return jsonResponse(req, { error: 'The scanned QR code is invalid.' }, 400);
       }
@@ -79,24 +73,26 @@ Deno.serve(async (req: Request) => {
         .select('student_id').eq('token_hash', await sha256Hex(qrToken)).eq('status', 'active').maybeSingle();
       if (error) throw error;
       if (!credential) return jsonResponse(req, { error: 'QR pass is invalid or revoked.' }, 404);
-      studentId = credential.student_id;
+
+      const { data: foundStudent, error: studentError } = await admin.from('students')
+        .select('id, profile_id, student_number, approval_status, church_id')
+        .eq('id', credential.student_id).eq('approval_status', 'approved').maybeSingle();
+      if (studentError) throw studentError;
+      student = foundStudent;
     } else {
-      const studentNumber = body.studentNumber?.trim().toUpperCase() ?? '';
-      if (!/^[A-Z0-9]{2,12}-\d{5,}$/.test(studentNumber)) {
+      const studentNumber = typeof body.studentNumber === 'string' ? body.studentNumber.trim().toUpperCase() : '';
+      if (!STUDENT_ID_REGEX.test(studentNumber)) {
         return jsonResponse(req, { error: 'Enter a valid Student ID.' }, 400);
       }
-      const { data: student, error } = await admin.from('students')
-        .select('id').eq('student_number', studentNumber).eq('approval_status', 'approved').maybeSingle();
-      if (error) throw error;
-      if (!student) return jsonResponse(req, { error: 'An active approved student was not found.' }, 404);
-      studentId = student.id;
+      const { data: foundStudent, error: studentError } = await admin.from('students')
+        .select('id, profile_id, student_number, approval_status, church_id')
+        .eq('student_number', studentNumber).eq('approval_status', 'approved').maybeSingle();
+      if (studentError) throw studentError;
+      student = foundStudent;
     }
 
-    const { data: student, error: studentError } = await admin.from('students')
-      .select('id, profile_id, student_number, approval_status, church_id')
-      .eq('id', studentId).eq('approval_status', 'approved').maybeSingle();
-    if (studentError) throw studentError;
     if (!student) return jsonResponse(req, { error: 'An active approved student was not found.' }, 404);
+
     const { data: profile, error: profileError } = await admin.from('profiles')
       .select('full_name, role, account_status').eq('id', student.profile_id).maybeSingle();
     if (profileError) throw profileError;

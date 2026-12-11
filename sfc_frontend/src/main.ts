@@ -12,3 +12,11 @@ app.use(router)
 app.directive('reveal', vReveal)
 
 app.mount('#app')
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Service worker registration failure should not block app usage.
+    })
+  })
+}

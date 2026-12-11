@@ -1,7 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { parseJsonObject, requireAuthenticatedRole } from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { decryptQrToken } from '../_shared/crypto.ts';
-import { createAdminClient, createAnonClient } from '../_shared/supabase.ts';
 
 const OPTIONAL_FIELDS = {
   phoneNumber: 'phone_number',
@@ -13,6 +13,14 @@ const OPTIONAL_FIELDS = {
   lifeVerse: 'life_verse',
 } as const;
 
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDate(value: string): boolean {
+  if (!DATE_REGEX.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'GET' && req.method !== 'PATCH') {
@@ -20,33 +28,32 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) return jsonResponse(req, { error: 'Authentication required.' }, 401);
+    const access = await requireAuthenticatedRole(
+      req,
+      ['student'],
+      'Active student account required.',
+    );
+    if (access instanceof Response) return access;
+    const { admin, user, profile } = access;
 
-    const token = authHeader.slice(7).trim();
-    const callerClient = createAnonClient(authHeader);
-    const { data: { user }, error: authError } = await callerClient.auth.getUser(token);
-    if (authError || !user) return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
+    const studentSelect =
+      'id, profile_id, student_number, approval_status, approved_at, phone_number, birthdate, school_name, year_level, emergency_contact_name, emergency_contact_phone, life_verse, church:churches(id, name, branch_code)';
 
-    const admin = createAdminClient();
-    const { data: profile, error: profileError } = await admin
-      .from('profiles').select('id, full_name, role, account_status').eq('id', user.id).maybeSingle();
-    if (profileError) throw profileError;
-    if (!profile || profile.role !== 'student' || profile.account_status !== 'active') {
-      return jsonResponse(req, { error: 'Active student account required.' }, 403);
-    }
-
-    const { data: student, error: studentError } = await admin
+    const { data: initialStudent, error: studentError } = await admin
       .from('students')
-      .select('id, profile_id, student_number, approval_status, approved_at, phone_number, birthdate, school_name, year_level, emergency_contact_name, emergency_contact_phone, life_verse, church:churches(id, name, branch_code)')
+      .select(studentSelect)
       .eq('profile_id', user.id).maybeSingle();
     if (studentError) throw studentError;
-    if (!student || student.approval_status !== 'approved') {
+    if (!initialStudent || initialStudent.approval_status !== 'approved') {
       return jsonResponse(req, { error: 'Approved student account required.' }, 403);
     }
 
+    let student = initialStudent;
+
     if (req.method === 'PATCH') {
-      const body = await req.json();
+      const body = await parseJsonObject<Record<string, unknown>>(req);
+      if (body instanceof Response) return body;
+
       const updates: Record<string, string | null> = {};
       for (const [apiField, dbField] of Object.entries(OPTIONAL_FIELDS)) {
         const value = body[apiField];
@@ -56,11 +63,24 @@ Deno.serve(async (req: Request) => {
         }
         const trimmed = typeof value === 'string' ? value.trim() : null;
         if (trimmed && trimmed.length > 500) return jsonResponse(req, { error: `${apiField} is too long.` }, 400);
+        if (apiField === 'birthdate' && trimmed && !isValidIsoDate(trimmed)) {
+          return jsonResponse(req, { error: 'Enter a valid birthdate (YYYY-MM-DD).' }, 400);
+        }
         updates[dbField] = trimmed || null;
       }
-      const { error } = await admin.from('students').update(updates)
-        .eq('id', student.id).eq('profile_id', user.id).eq('approval_status', 'approved');
-      if (error) throw error;
+
+      if (Object.keys(updates).length > 0) {
+        const { data: updatedStudent, error } = await admin
+          .from('students')
+          .update(updates)
+          .eq('id', student.id)
+          .eq('profile_id', user.id)
+          .eq('approval_status', 'approved')
+          .select(studentSelect)
+          .single();
+        if (error) throw error;
+        student = updatedStudent;
+      }
     }
 
     const { data: qr, error: qrError } = await admin.from('qr_credentials')

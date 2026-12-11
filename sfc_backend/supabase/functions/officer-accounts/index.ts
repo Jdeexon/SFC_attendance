@@ -1,37 +1,16 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import {
+  EMAIL_REGEX,
+  parseJsonObject,
+  requireAuthenticatedRole,
+  validatePassword,
+} from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
-import { createAdminClient, createAnonClient } from '../_shared/supabase.ts';
 
 interface CreateOfficerRequest {
   fullName?: string;
   email?: string;
   password?: string;
-}
-
-type AdminAccessResult = Response | {
-  admin: ReturnType<typeof createAdminClient>;
-  profile: { id: string; role: string; account_status: string };
-};
-
-async function requireSystemAdmin(req: Request): Promise<AdminAccessResult> {
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    return jsonResponse(req, { error: 'Authentication required.' }, 401);
-  }
-  const caller = createAnonClient(authHeader);
-  const token = authHeader.slice(7).trim();
-  const { data: { user }, error: authError } = await caller.auth.getUser(token);
-  if (authError || !user) {
-    return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
-  }
-  const admin = createAdminClient();
-  const { data: profile, error } = await admin.from('profiles')
-    .select('id, role, account_status').eq('id', user.id).maybeSingle();
-  if (error) throw error;
-  if (!profile || profile.role !== 'system_admin' || profile.account_status !== 'active') {
-    return jsonResponse(req, { error: 'System Administrator permission required.' }, 403);
-  }
-  return { admin, profile };
 }
 
 Deno.serve(async (req: Request) => {
@@ -41,9 +20,13 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const access = await requireSystemAdmin(req);
+    const access = await requireAuthenticatedRole(
+      req,
+      ['system_admin'],
+      'System Administrator permission required.',
+    );
     if (access instanceof Response) return access;
-    const admin = access.admin;
+    const { admin, profile: adminProfile } = access;
 
     if (req.method === 'GET') {
       const { data: profiles, error } = await admin.from('profiles')
@@ -51,15 +34,27 @@ Deno.serve(async (req: Request) => {
         .eq('role', 'sfc_officer').order('full_name', { ascending: true }).limit(1000);
       if (error) throw error;
 
+      const officerProfiles = profiles ?? [];
       const emails = new Map<string, string>();
-      for (let page = 1; ; page += 1) {
-        const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 100 });
-        if (usersError) throw usersError;
-        for (const user of data.users) emails.set(user.id, user.email ?? '');
-        if (data.users.length < 100) break;
+      if (officerProfiles.length <= 50) {
+        const userLookups = await Promise.all(
+          officerProfiles.map((p) => admin.auth.admin.getUserById(p.id)),
+        );
+        for (const result of userLookups) {
+          if (result.error) throw result.error;
+          if (result.data.user) emails.set(result.data.user.id, result.data.user.email ?? '');
+        }
+      } else {
+        for (let page = 1; ; page += 1) {
+          const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 100 });
+          if (usersError) throw usersError;
+          for (const user of data.users) emails.set(user.id, user.email ?? '');
+          if (data.users.length < 100) break;
+        }
       }
+
       return jsonResponse(req, {
-        officerAccounts: (profiles ?? []).map((profile) => ({
+        officerAccounts: officerProfiles.map((profile) => ({
           id: profile.id,
           fullName: profile.full_name,
           email: emails.get(profile.id) ?? '',
@@ -69,29 +64,26 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    let body: CreateOfficerRequest;
-    try {
-      body = await req.json() as CreateOfficerRequest;
-    } catch {
-      return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
-    }
-    const fullName = body.fullName?.trim() ?? '';
-    const email = body.email?.trim().toLowerCase() ?? '';
-    const password = body.password ?? '';
+    const body = await parseJsonObject<CreateOfficerRequest>(req);
+    if (body instanceof Response) return body;
+
+    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
     if (fullName.length < 2 || fullName.length > 120) {
       return jsonResponse(req, { error: 'Full name must be between 2 and 120 characters.' }, 400);
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!EMAIL_REGEX.test(email) || email.length > 254) {
       return jsonResponse(req, { error: 'Please provide a valid email address.' }, 400);
     }
-    if (password.length < 8) {
-      return jsonResponse(req, { error: 'Password must be at least 8 characters long.' }, 400);
-    }
+    const passwordError = validatePassword(password);
+    if (passwordError) return jsonResponse(req, { error: passwordError }, 400);
 
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
+      app_metadata: { role: 'sfc_officer' },
       user_metadata: { full_name: fullName },
     });
     if (createError || !created.user) {
@@ -117,7 +109,7 @@ Deno.serve(async (req: Request) => {
 
     const now = new Date().toISOString();
     const { error: auditError } = await admin.from('audit_logs').insert({
-      actor_id: access.profile.id,
+      actor_id: adminProfile.id,
       action: 'officer_account_created',
       entity_type: 'profiles',
       entity_id: created.user.id,

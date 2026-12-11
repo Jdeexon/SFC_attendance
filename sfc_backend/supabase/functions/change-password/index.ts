@@ -1,6 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { parseJsonObject, requireAuthenticatedRole, validatePassword } from '../_shared/auth.ts';
 import { getCorsHeaders, jsonResponse } from '../_shared/cors.ts';
-import { createAdminClient, createAnonClient } from '../_shared/supabase.ts';
+import { createAnonClient } from '../_shared/supabase.ts';
 
 interface ChangePasswordRequest {
   currentPassword?: string;
@@ -12,35 +13,35 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return jsonResponse(req, { error: 'Method not allowed.' }, 405);
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) return jsonResponse(req, { error: 'Authentication required.' }, 401);
-    const caller = createAnonClient(authHeader);
-    const token = authHeader.slice(7).trim();
-    const { data: { user }, error: authError } = await caller.auth.getUser(token);
-    if (authError || !user?.email) return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
-
-    const admin = createAdminClient();
-    const { data: profile, error: profileError } = await admin.from('profiles')
-      .select('id, role, account_status').eq('id', user.id).maybeSingle();
-    if (profileError) throw profileError;
-    if (!profile || profile.role !== 'system_admin' || profile.account_status !== 'active') {
-      return jsonResponse(req, { error: 'System Administrator permission required.' }, 403);
+    const access = await requireAuthenticatedRole(
+      req,
+      ['system_admin'],
+      'System Administrator permission required.',
+    );
+    if (access instanceof Response) return access;
+    const { admin, user, profile } = access;
+    if (!user.email) {
+      return jsonResponse(req, { error: 'Invalid or expired authentication token.' }, 401);
     }
 
-    let body: ChangePasswordRequest;
-    try { body = await req.json() as ChangePasswordRequest; } catch {
-      return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
-    }
-    const currentPassword = body.currentPassword ?? '';
-    const newPassword = body.newPassword ?? '';
+    const body = await parseJsonObject<ChangePasswordRequest>(req);
+    if (body instanceof Response) return body;
+
+    const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
     if (!currentPassword) return jsonResponse(req, { error: 'Enter your current password.' }, 400);
-    if (newPassword.length < 8 || newPassword.length > 128) {
-      return jsonResponse(req, { error: 'New password must be between 8 and 128 characters.' }, 400);
+
+    const passwordError = validatePassword(newPassword, 'New password');
+    if (passwordError) return jsonResponse(req, { error: passwordError }, 400);
+    if (newPassword === currentPassword) {
+      return jsonResponse(req, { error: 'Choose a password different from your current one.' }, 400);
     }
-    if (newPassword === currentPassword) return jsonResponse(req, { error: 'Choose a password different from your current one.' }, 400);
 
     const verifier = createAnonClient();
-    const { error: verifyError } = await verifier.auth.signInWithPassword({ email: user.email, password: currentPassword });
+    const { error: verifyError } = await verifier.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword,
+    });
     if (verifyError) return jsonResponse(req, { error: 'Current password is incorrect.' }, 400);
 
     const { error: updateError } = await admin.auth.admin.updateUserById(user.id, { password: newPassword });

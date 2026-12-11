@@ -41,10 +41,25 @@ Set these in Supabase Edge Function secrets before deploying registration:
 
 - `QR_TOKEN_SECRET`: random secret, at least 16 characters (32+ random bytes recommended), used to encrypt QR tokens at rest.
 - `RESEND_API_KEY`: Resend API key for sending the Student ID email.
-- `RESEND_FROM_EMAIL`: a sender address authorized by Resend (optional in code; configure for production).
-- `ALLOWED_ORIGIN`: optional comma-separated frontend origins.
+- `RESEND_FROM_EMAIL`: a sender address on a domain verified by Resend.
+- `ALLOWED_ORIGIN`: comma-separated frontend origins for CORS.
+- `SEND_EMAIL_HOOK_SECRET`: signing secret generated when configuring Supabase Auth's Send Email Hook.
 
 If email or QR secrets are missing, registration fails explicitly. Deploy the SQL migrations and Edge Functions before connecting the hosted frontend; source changes alone do not update Supabase.
+
+Supabase Auth manages password hashing; the application does not store passwords in its own tables. Student ID login allows four failed password attempts, then applies a 15-minute cooldown for that Student ID; a successful login clears the failed-attempt state. Hosted Supabase Auth rate limits remain a separate defense-in-depth control.
+
+## Password recovery and Resend Auth hook
+
+- Students, SFC Officers, and System Administrators can request recovery using the email address on their account.
+- The frontend calls Supabase Auth's recovery endpoint directly. A Supabase Send Email Auth Hook enforces the cooldown when Auth tries to send the email, including requests made outside the SFC UI.
+- The private `password_reset_requests` table and service-role-only SQL functions allow one recovery email per account every 30 days. The hook returns a generic success without sending for unknown/cooldown attempts; if Resend fails, it releases the cooldown so the user can retry.
+- Recovery links redirect to `/reset-password`. That page accepts the Supabase recovery token, updates the password through Supabase Auth, then removes the token from the address bar.
+- The existing `register-student` Edge Function sends Student IDs through the Resend email API. Set `RESEND_API_KEY` and use a `RESEND_FROM_EMAIL` sender on a domain verified with Resend.
+- In **Supabase Dashboard → Authentication → URL Configuration**, set the production Site URL and allow the exact deployed `/reset-password` redirect.
+- Deploy `auth-send-email` without JWT verification, then select it under **Supabase Dashboard → Authentication → Hooks → Send Email**. Use its deployed function URL and the generated hook signing secret. Set `SEND_EMAIL_HOOK_SECRET`, `RESEND_API_KEY`, and `RESEND_FROM_EMAIL` as Edge Function secrets. The hook verifies Supabase's signed webhook before processing it.
+- Resend requires a verified sending domain to deliver to real students. Add its SPF/DKIM DNS records. Set the production frontend origin in `ALLOWED_ORIGIN` for the other Edge Functions. Never put Resend or service-role keys in Vite variables.
+- The local Node contract server does not send Supabase recovery emails; test this flow against a Supabase project with the Auth Hook configured.
 
 ## Local verification
 
